@@ -1,3 +1,15 @@
+## 2026-12-01: provisional VR Screw Attack heading fix (issue #4)
+
+**Untested in a VR headset.** This is a provisional fix for player testing.
+The Screw Attack forward-motion check now uses the upright headset heading
+instead of the tracking-base camera direction. The retail angle, jump-count,
+item, fluid and Rezbit checks remain in place.
+
+Windows compilation, automated heading regressions and a non-VR gameplay smoke
+test passed before integration with the latest OpenXR branch. Physical turning,
+snap turning and Screw Attack gameplay still need headset verification.
+Sanctuary Fortress Vault issue #3 remains unresolved and is not fixed by this change.
+
 ## 2026-11-23: recover pinned Dawn downloads
 
 Ported Prime 1 commit 18f3712's dependency recovery to Echoes. Desktop Dawn now

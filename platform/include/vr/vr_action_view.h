@@ -5,6 +5,17 @@
 
 namespace PortVr::ActionView {
 
+// Screw Attack checks horizontal travel against the HMD's upright heading, not
+// the tracking-base camera. The right axis keeps the heading defined at steep
+// head pitches; normalize both axes so pitch/scale cannot tighten retail's cone.
+inline float ScrewAttackAlignment(float velocityX, float velocityY,
+                                  float headRightX, float headRightY) noexcept {
+    const float squared = (velocityX * velocityX + velocityY * velocityY) *
+                          (headRightX * headRightX + headRightY * headRightY);
+    if (!(squared > 0.f) || !std::isfinite(squared)) return 0.f;
+    return (-velocityX * headRightY + velocityY * headRightX) / std::sqrt(squared);
+}
+
 // A lost combat target must release its simulation orbit too. Keeping the
 // vanilla corpse/point orbit leaves walking in the old target-facing basis
 // until the trigger is released. Intentional point locks and scans stay intact.

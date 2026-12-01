@@ -16,6 +16,24 @@ bool Near(float a, float b) { return std::fabs(std::remainder(a - b, 6.283185307
 }
 
 int main() {
+    using PortVr::ActionView::ScrewAttackAlignment;
+    // Turning physically or snapping changes the HMD world heading independently
+    // of the tracking base. Forward jumps must still qualify at every heading.
+    for (float heading : {0.f, .785398f, 1.570796f, 3.141593f, -1.570796f, 6.1f}) {
+        const float rx = std::cos(heading), ry = std::sin(heading);
+        Check(ScrewAttackAlignment(-ry * 12.f, rx * 12.f, rx, ry) > .95f,
+              "Screw Attack works forward after physical and snap turns");
+        Check(ScrewAttackAlignment(ry * 12.f, -rx * 12.f, rx, ry) < .95f,
+              "backwards travel cannot start a Screw Attack");
+        Check(ScrewAttackAlignment(rx * 12.f, ry * 12.f, rx, ry) < .95f,
+              "sideways travel cannot start a Screw Attack");
+        Check(ScrewAttackAlignment(-ry, rx, rx * .1f, ry * .1f) > .95f,
+              "a shortened horizontal right axis cannot reject a forward jump");
+    }
+    Check(ScrewAttackAlignment(0.f, 0.f, 1.f, 0.f) == 0.f,
+          "standing still does not count as a forward Screw Attack");
+    Check(ScrewAttackAlignment(0.f, 1.f, 0.f, 0.f) == 0.f,
+          "invalid heading cannot start a Screw Attack");
     using PortVr::ActionView::State;
     using PortVr::ActionView::ReleaseLostTarget;
     Check(ReleaseLostTarget(true, false, true, true), "combat corpse/point transition releases lock");

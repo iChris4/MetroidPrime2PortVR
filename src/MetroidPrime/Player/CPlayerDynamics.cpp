@@ -32,6 +32,7 @@
 #include "port_mouse.h"
 #include "port_overlay.h"
 #include "vr/vr_pad.h"
+#include "vr/vr_action_view.h"
 #include "vr/vr_view.h"
 #include "port_touch.h"
 #endif
@@ -999,7 +1000,17 @@ float CPlayer::JumpInput(const CFinalInput& input, CStateManager& mgr) {
         if (flatVelocity.CanBeNormalized()) {
           flatVelocity.Normalize();
         }
-        const float forwardDot = CVector3f::Dot(flatVelocity, camera->GetTransform().GetForward());
+        float forwardDot = CVector3f::Dot(flatVelocity, camera->GetTransform().GetForward());
+#ifdef TARGET_PC
+        if (mgr.GetPlayer(0) == this && PortVr::VrImmersive()) {
+          // The render camera is the tracking base, not the direction the player sees.
+          // Match morph entry's upright HMD heading without changing the camera base:
+          // stereo replay still applies the tracked rotation once.
+          const CVector3f right = PortVr::VrHeadViewRotation(camera->GetTransform()).GetColumn(kDX);
+          forwardDot = PortVr::ActionView::ScrewAttackAlignment(
+              flatVelocity.GetX(), flatVelocity.GetY(), right.GetX(), right.GetY());
+        }
+#endif
         if (mPlayerState->HasPowerUp(CPlayerState::kIT_ScrewAttack) && forwardDot > .95f &&
             mJumpPresses == 2 && GetRezbitState() == kRS_None) {
           mTimeSinceScrewAttackRequest = 0.f;
