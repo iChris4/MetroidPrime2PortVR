@@ -1315,7 +1315,14 @@ int main(int argc, char** argv) {
   // frame as before. MP2_GX_RESIDENT_MB=<n> (0 = off; up to 2048); MP2_GX_RESIDENT_DL=1 keeps
   // display lists there too (fewer bytes a frame, but 2-4x the draws: they no longer merge).
   // Aurora gives two fifths of it to arrays: 6 MiB, where ten Temple Grounds areas peaked at 1.2.
+  // PortVr: off on Android. On the Quest 3 (Adreno 740) it made the GPU frame about ten times
+  // longer (Agon Wastes: 7.5 ms at 72 FPS without it, 73-83 ms at 12-13 FPS with it), whatever the
+  // region's size (1 MiB did the same) or the frame buffers' (docs/PRIMEDGUN.md, 2026-12-16).
+#if defined(__ANDROID__)
+  const int kResidentMiB = 0;
+#else
   const int kResidentMiB = 16;
+#endif
   config.residentGeometryMiB =
       static_cast< uint32_t >(std::clamp(port::EnvInt("MP2_GX_RESIDENT_MB", kResidentMiB), 0, 2048));
 #if !defined(__ANDROID__)

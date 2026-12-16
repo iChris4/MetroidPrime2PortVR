@@ -1,5 +1,37 @@
 # PrimedGun Echoes: engineering notes
 
+## Quest: resident model geometry off on Android (2026-12-16)
+
+A Quest 3 play of c320ca1a0 ran at 13 to 30 FPS of 72 with the GPU busy all the time, where public
+beta.3 holds 72. Upstream 0.16.0 (merged 2026-11-24, `9318a0ce2`) brought `da6021fcd`, "models
+keep their vertex arrays on the GPU" (`MP2_GX_RESIDENT_MB`, default 16 MiB): on the Quest it
+makes the GPU frame about ten times longer. `platform/main.cpp` now defaults it to 0 on Android
+(`// PortVr:`); PC keeps 16, and `MP2_GX_RESIDENT_MB` still overrides it. Confirmed in the
+headset: 72 FPS again.
+
+Measured at the desk in the player's room (Agon Wastes, Save Station C, a copy of their quick
+resume on a scratch profile), VrApi's logcat line, median of 40 s:
+
+| Build | Setting | FPS | GPU ms |
+|---|---|---|---|
+| beta.3 `f7240b61a` | player's settings | 72-73 / 72 | 7.5 |
+| `1906766c2` (before the shader work) | player's settings / defaults | 13 / 72 | 73.3 / 74.6 |
+| `c320ca1a0` | player's settings | 13 / 72 | 73.4 |
+| `c320ca1a0` | `MP2_GX_RESIDENT_MB=0` | 72-73 / 72 | 8.1 |
+| `c320ca1a0` | `MP2_GX_RESIDENT_MB=1` | 12 / 72 | 82.7 |
+| `c320ca1a0` | 16 MiB, array scale pinned to 1 | 12 / 72 | 82.8 |
+| Prime 1 `ed36506ed`, Landing Site | defaults | 72-73 / 72 | 9.6 |
+
+What it is not: the frame buffers that resident geometry also takes whole on Android (30 / 96
+MiB of vertices and arrays instead of 10 / 16; with the arrays' scale pinned to 1 they stayed small
+and the frame was as slow), nor the amount kept (a 1 MiB region, nearly empty, cost as much), nor
+texture vertex fetch (off on the Quest in every run). Resident uploads are batched with the frame's
+staging copies, so no pass is split for them. What the Adreno does with it is not known; a GPU
+profiler would tell. The Quest is GPU bound, so the CPU copies the feature saves buy nothing there.
+
+To A/B `MP2_GX_*` on the Quest, the variable must be in `PrimedGunVrActivity`'s
+`TEST_ENVIRONMENT` list (a test build), passed as `--es NAME value` to `am start`.
+
 ## Precompiled shaders: PrimedGun's seed, the compile hold, Quest packs (2026-12-15)
 
 Same work as Prime 1's (its PORT_NOTES.md, 2026-12-15), so a first play has no shader stutter
