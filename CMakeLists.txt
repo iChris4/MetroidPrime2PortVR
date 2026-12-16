@@ -966,6 +966,11 @@ if(AURORA_SDL3_TARGET)
     add_test(NAME port_pipeline_seed
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/pipeline_seed.py check)
     set_tests_properties(port_pipeline_seed PROPERTIES TIMEOUT 60 LABELS port)
+    # PrimedGun's seed is at this build's GX layout epoch (aurora ignores it otherwise), retail,
+    # normalised and twinned (tools/primedgun_seed.py explains rebuilding it).
+    add_test(NAME port_primedgun_pipeline_seed
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/primedgun_seed.py check)
+    set_tests_properties(port_primedgun_pipeline_seed PROPERTIES TIMEOUT 60 LABELS port)
     # Every command in the console's table is documented in docs/CONSOLE.md.
     add_test(NAME port_console_docs
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/port_console_docs.py
@@ -1213,6 +1218,8 @@ if(AURORA_SDL3_TARGET)
     mp_port_test(port_cannon_repair_tests
         SOURCES tests/port_cannon_repair.cpp platform/port_cannon_repair.cpp
         INCLUDES platform/include)
+    # The boot's wait for a cold startup compile (platform/include/port_shader_hold.h).
+    mp_port_test(port_shader_hold_tests SOURCES tests/port_shader_hold.cpp INCLUDES platform/include)
     mp_port_test(port_vr_visibility_tests
         SOURCES tests/port_vr_visibility.cpp
             src/Kyoto/Math/CFrustumPlanes.cpp src/Kyoto/Math/CAABox.cpp
@@ -1441,6 +1448,16 @@ endif()
 # a new executable dropped into an old install ignores the stale files left there. Without embedding
 # they are loose files the port reads from a `textures` folder beside the executable
 # (platform/main.cpp); on Android the APK packs them as assets and the activity unpacks them.
+# The pipeline cache seeds, each embedded when it exists: upstream's (tools/pipeline_seed.py) and
+# PrimedGun's (tools/primedgun_seed.py), which aurora merges after upstream's (platform/main.cpp).
+set(MP_EMBED_SEEDS "")
+set(MP_EMBED_SEED_ARGS "")
+foreach(_mp_seed IN ITEMS initial_pipeline_cache.db primedgun_pipeline_cache.db)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/${_mp_seed}")
+        list(APPEND MP_EMBED_SEEDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/${_mp_seed}")
+        list(APPEND MP_EMBED_SEED_ARGS --file "${CMAKE_CURRENT_SOURCE_DIR}/assets/${_mp_seed}" ${_mp_seed})
+    endif()
+endforeach()
 if(MP_EMBED_RESOURCES)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     file(GLOB_RECURSE MP_EMBED_INPUTS CONFIGURE_DEPENDS
@@ -1449,13 +1466,9 @@ if(MP_EMBED_RESOURCES)
     string(JOIN "\n" MP_EMBED_LIST ${MP_EMBED_INPUTS})
     set(MP_EMBED_LIST_FILE "${CMAKE_CURRENT_BINARY_DIR}/generated/port_embedded_inputs.txt")
     file(CONFIGURE OUTPUT "${MP_EMBED_LIST_FILE}" CONTENT "${MP_EMBED_LIST}\n" @ONLY)
-    # The pipeline cache seed (tools/pipeline_seed.py) rides along; the port_pipeline_seed test checks it.
-    # Absent (a first recording builds the binary that makes it), the build embeds textures only.
-    set(MP_EMBED_SEED "")
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/initial_pipeline_cache.db")
-        set(MP_EMBED_SEED "${CMAKE_CURRENT_SOURCE_DIR}/assets/initial_pipeline_cache.db")
-        set(MP_EMBED_SEED_ARGS --file "${MP_EMBED_SEED}" initial_pipeline_cache.db)
-    endif()
+    # The pipeline cache seeds (MP_EMBED_SEED_ARGS, below) ride along; the port_pipeline_seed and
+    # port_primedgun_pipeline_seed tests check them. Absent (a first recording builds the binary that
+    # makes it), the build embeds textures only.
     set(MP_EMBED_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated/port_embedded_data.cpp")
     add_custom_command(
         OUTPUT "${MP_EMBED_SOURCE}"
@@ -1464,7 +1477,7 @@ if(MP_EMBED_RESOURCES)
             "${MP_EMBED_SOURCE}"
             --dir "${CMAKE_CURRENT_SOURCE_DIR}/textures" textures
             ${MP_EMBED_SEED_ARGS}
-        DEPENDS ${MP_EMBED_INPUTS} "${MP_EMBED_LIST_FILE}" "${MP_EMBED_SEED}"
+        DEPENDS ${MP_EMBED_INPUTS} "${MP_EMBED_LIST_FILE}" ${MP_EMBED_SEEDS}
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_resources.py"
         COMMENT "Embedding textures and the pipeline cache seed"
         VERBATIM)
@@ -1484,24 +1497,28 @@ elseif(NOT ANDROID)
             "${CMAKE_CURRENT_SOURCE_DIR}/textures"
             "$<TARGET_FILE_DIR:metroid_prime2_port>/textures"
         COMMENT "Copying texture replacements next to the executable")
-elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/initial_pipeline_cache.db")
-    # Android: the APK carries the textures, but the seed is still embedded. Lazy mode merges it and
-    # queues each area's recorded pipelines when the game prefetches that area.
+elseif(MP_EMBED_SEEDS)
+    # Android: the APK carries the textures, but the seeds are still embedded. Lazy mode merges them
+    # and queues each area's recorded pipelines when the game prefetches that area.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    set(MP_EMBED_SEED "${CMAKE_CURRENT_SOURCE_DIR}/assets/initial_pipeline_cache.db")
     set(MP_EMBED_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated/port_embedded_data.cpp")
     add_custom_command(
         OUTPUT "${MP_EMBED_SOURCE}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
         COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_resources.py"
-            "${MP_EMBED_SOURCE}" --file "${MP_EMBED_SEED}" initial_pipeline_cache.db
-        DEPENDS "${MP_EMBED_SEED}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_resources.py"
-        COMMENT "Embedding the pipeline cache seed"
+            "${MP_EMBED_SOURCE}" ${MP_EMBED_SEED_ARGS}
+        DEPENDS ${MP_EMBED_SEEDS} "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_resources.py"
+        COMMENT "Embedding the pipeline cache seeds"
         VERBATIM)
     target_sources(metroid_prime2_port PRIVATE "${MP_EMBED_SOURCE}")
     # Gates only the table in port_embedded.cpp; with no textures/ entries, textures still come
     # from the unpacked APK assets (main.cpp checks PortEmbedded::Under("textures/")).
     target_compile_definitions(metroid_prime2_port PRIVATE MP_EMBED_RESOURCES)
+    # port_embedded.cpp is built in mp_port_audio: without the define there its Find() sees no table
+    # and the game starts from no seed at all ("No bundled initial pipeline cache found").
+    if(TARGET mp_port_audio)
+        target_compile_definitions(mp_port_audio PRIVATE MP_EMBED_RESOURCES)
+    endif()
 endif()
 
 # Install rules (desktop only): the executable, and for Linux menus and software centres the desktop

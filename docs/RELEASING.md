@@ -83,6 +83,41 @@ report shows a miss the seed lacks, add its repro there, then `record --only <na
 assets/initial_pipeline_cache.db` and its merge line add it without a full re-record.
 `MP2_PIPELINE_SEED=0` starts without the seed.
 
+### PrimedGun Echoes: its own seed and the Quest's shader pack
+
+PrimedGun Echoes also embeds `assets/primedgun_pipeline_cache.db` (desktop and Android library,
+`MP_EMBED_SEEDS`), merged after upstream's seed: the configs the fork's draws ask for
+(de-indexed vertices) and the headset's eye pipelines, from caches saved by PC VR and Quest
+installs. Aurora keeps only the eye pipelines the device draws with (none on a flat start, unless
+`MP2_PIPELINE_SEED_EYES=1`) and gives the rows the device's MSAA. It is built for one GX layout
+epoch (`PortGxLayoutEpoch`): when that or `GXPipelineConfigVersion` changes, aurora ignores it and
+the `port_primedgun_pipeline_seed` test fails. Rebuild it from caches saved by the new build with
+`python tools/primedgun_seed.py build` (its docstring says where to take them from).
+
+A seed is a list; every device still compiles it, which holds the boot on a "Compiling shaders"
+count at a cold start (skippable with A). A pack is the compiled result, `dawn_cache.db`, recorded
+on a Quest 3 by the released APK; the Quest launcher downloads it on a headset whose GPU driver
+matches and the game imports it at its next start (`extern/aurora/lib/webgpu/gpu_cache.cpp`,
+`import_pack`). Each release needs its own pack, and a Horizon OS driver update needs another.
+After the APK is built and signed, and before it is announced:
+
+1. Install that exact APK on the Quest 3 (`adb install -r`), headset on the desk, awake, on its
+   charger, the game closed. The tool overrides the proximity sensor and pauses the guardian for
+   its run, and puts both back. A sleeping headset compiles about three times slower, so the cold
+   time it reports is then wrong. The capture stops if the game log says PrimedGun's seed is
+   missing: a pack must hold the list the APK ships.
+2. `python tools/shader_pack.py capture --out packs/`: clears the caches (the player's are backed
+   up and put back), starts the game on a scratch profile with default settings, waits for
+   "pipelines ready", exports the cache and writes `packs/echoes-<versionCode>-<gpu>.db` with its
+   `.json` manifest entry and the run's `.log`.
+3. `python tools/shader_pack.py verify packs/echoes-....db --cold`: the pack start must show the
+   import, close to no Dawn misses and a far shorter "pipelines ready".
+4. In `iChris4/PrimedGun-ShaderCache`: create the release `echoes-v<versionName>`, upload the pack
+   as its asset, add the `.json` entry to `manifest.json` on `main`.
+
+`python tools/shader_pack.py restore` puts the player's caches back after a run that stopped half
+way.
+
 ## Release checklist
 
 1. Bump the version (above), commit, `git push origin port`.

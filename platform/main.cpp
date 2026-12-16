@@ -1273,6 +1273,10 @@ int main(int argc, char** argv) {
   // The pipeline cache seed (tools/pipeline_seed.py), built into the executable on desktop and
   // Android alike (CMakeLists.txt); a build without it starts from the cache alone.
   const std::span<const uint8_t> embeddedSeed = PortEmbedded::Find("initial_pipeline_cache.db");
+  // PrimedGun Echoes: PrimedGun's own seed (tools/primedgun_seed.py), merged after upstream's: the
+  // configs the fork's draws ask for (de-indexed vertices) and the headset's eye pipelines. Embedded
+  // the same way, on the desktop and in the Android library.
+  const std::span<const uint8_t> embeddedPrimedGunSeed = PortEmbedded::Find("primedgun_pipeline_cache.db");
   AuroraConfig config = {
       .appName = kAppName,
       .userPath = EnvOrFallback("MP2_USER_PATH", appPaths.user),
@@ -1300,6 +1304,11 @@ int main(int argc, char** argv) {
       .pipelineCacheSeedSize = embeddedSeed.size(),
       // MP2_PIPELINE_SEED=0: start from an empty cache (tools/pipeline_seed.py record runs with it).
       .pipelineCacheNoSeed = !port::EnvFlag("MP2_PIPELINE_SEED", true),
+      .pipelineCacheExtraSeedData = embeddedPrimedGunSeed.data(),
+      .pipelineCacheExtraSeedSize = embeddedPrimedGunSeed.size(),
+      .pipelineCacheExtraSeedName = "primedgun_pipeline_cache.db",
+      // Set below once OpenXR says whether the headset will run.
+      .pipelineCacheExtraSeedStereo = false,
   };
   // GPU room for models' vertex arrays, uploaded once when a model is made instead of copied into
   // every frame's buffers (CCubeModel::PortSetResident). A model that finds it full is sent each
@@ -1484,6 +1493,10 @@ int main(int argc, char** argv) {
   // not there falls back to the desktop unless vr_required is set.
   const PortVr::OpenXRStartupResult vrStartup = optionsOnly
       ? PortVr::OpenXRStartupResult::Disabled : PortVr::OpenXRPrepareAurora(config);
+  // A flat start compiles no eye pipelines from PrimedGun's seed. MP2_PIPELINE_SEED_EYES=1 takes
+  // them anyway, to check on a desktop that every row of a new seed compiles.
+  config.pipelineCacheExtraSeedStereo = vrStartup == PortVr::OpenXRStartupResult::Prepared ||
+                                        port::EnvFlag("MP2_PIPELINE_SEED_EYES", false);
   if (vrStartup == PortVr::OpenXRStartupResult::Unavailable) {
     std::fprintf(stderr, "port: OpenXR unavailable: %s\n", PortVr::OpenXRLastError().c_str());
     if (PortVr::GetVrSettings().required) {

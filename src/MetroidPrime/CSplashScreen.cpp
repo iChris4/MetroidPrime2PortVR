@@ -19,6 +19,7 @@
 #include "port_overlay.h"
 #include "port_pointer_menu.h"
 #include "port_savestate.h"
+#include "port_shader_toast.h"
 
 #include <cstdio>
 #endif
@@ -97,6 +98,12 @@ CIOWin::EMessageReturn CSplashScreen::OnMessage(const CArchitectureMessage& mess
   switch (message.GetType()) {
   case kAM_TimerTick: {
 #ifdef TARGET_PC
+    // Port: a cold start's shaders compile first, with the logo up and the compile count saying
+    // how to skip; a warm start never stops here (port_shader_hold.h). Before the resume prompt,
+    // so a resumed game also starts with its shaders.
+    if (PortShaderToast::HoldTick()) {
+      break;
+    }
     // Port: the quick-resume prompt holds the splash while it is up.
     if (PortSaveState::ResumePromptTick()) {
       break;
@@ -190,6 +197,17 @@ CIOWin::EMessageReturn CSplashScreen::OnMessage(const CArchitectureMessage& mess
     break;
   }
   case kAM_UserInput: {
+#ifdef TARGET_PC
+    // Port: while the boot waits for its shaders, A or Start plays now; no press reaches the
+    // logo or the resume prompt. Before the textures check: the hold keeps them unloaded.
+    if (PortShaderToast::HoldActive()) {
+      const CFinalInput& holdInput = MakeMsg::GetParmUserInput(message).GetUserInput();
+      if (holdInput.ControllerNumber() == 0 && (holdInput.PA() || holdInput.PStart())) {
+        PortShaderToast::HoldSkip();
+      }
+      break;
+    }
+#endif
     if (!mTexturesLoaded) {
 #ifdef TARGET_PC
       // Port: a tap while loading is dropped, not kept for the first prompt.

@@ -239,15 +239,9 @@ val syncPortAssets by tasks.registering(Sync::class) {
     from(File(portRoot, "textures")) {
         into("textures")
     }
-    // Not upstream's seed (assets/initial_pipeline_cache.db): its rows are the phone and
-    // desktop's mono configs, most of them with indexed attributes, which the headset
-    // (de-indexed vertices, multiview eye pipelines) never asks for, and it cost ~2249
-    // background compiles at every start. PrimedGun's own seed (tools/primedgun_seed.py,
-    // built from the Quest's and the PC's caches) holds the configs the fork asks for;
-    // aurora keeps the eye pipelines this headset draws with.
-    from(File(portRoot, "assets")) {
-        include("primedgun_pipeline_cache.db")
-    }
+    // No pipeline cache seed: upstream's and PrimedGun's (tools/primedgun_seed.py) are both
+    // embedded in libmetroid_prime2_port.so (CMakeLists.txt, MP_EMBED_SEEDS), where aurora reads them
+    // without an unpacked copy.
 }
 
 // PrimedGun Echoes ships no cannon texture slots: theirs are the Metroid Prime cannon's

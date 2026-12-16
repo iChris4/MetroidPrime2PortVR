@@ -1,5 +1,86 @@
 # PrimedGun Echoes: engineering notes
 
+## Precompiled shaders: PrimedGun's seed, the compile hold, Quest packs (2026-12-15)
+
+Same work as Prime 1's (its PORT_NOTES.md, 2026-12-15), so a first play has no shader stutter
+and no long wait, above all on the Quest 3.
+
+**PrimedGun's seed.** Echoes had Aurora's extra-seed code but no seed, tool or wiring, and the
+Quest started from no seed at all: CMake built upstream's seed into the Android library but
+defined `MP_EMBED_RESOURCES` only for `metroid_prime2_port`, while `port_embedded.cpp` (the
+lookup) is compiled in `mp_port_audio`, so `PortEmbedded::Find` saw an empty table and the log
+said "No bundled initial pipeline cache found at './initial_pipeline_cache.db'". Fixed: the
+Android branch defines it for `mp_port_audio` too, as the desktop branch did (an upstream bug, in
+0.16.0). `shader_pack.py` now stops when the PrimedGun seed is missing. `tools/primedgun_seed.py`
+(ported from Prime 1: same offsets, perPixelLight stored as 0 since the loader sets it, the gun's
+clip plane kept as retail, older-epoch sources refused) builds
+`assets/primedgun_pipeline_cache.db`; CMake embeds it beside upstream's seed on the desktop and in
+the Android library (`MP_EMBED_SEEDS`; the dead APK asset include is gone); `platform/main.cpp`
+passes it as `pipelineCacheExtraSeed*` and asks for its eye rows once OpenXR is prepared
+(`MP2_PIPELINE_SEED_EYES=1` on a flat start); ctest `port_primedgun_pipeline_seed`. The first seed
+comes from the dev PC's VR cache only (`build/vr/user`, 8485 GX rows): 9519 rows, 38 MiB (0.9 MiB
+compressed, and the APK compresses its libraries). MultiviewClip rows are twins of the PC's
+EyeClipImmediate rows; MultiviewFull rows need a Quest cache (the shader tour).
+
+**Compile hold.** `platform/include/port_shader_hold.h` (same file as Prime 1's) decides; Echoes
+draws it in `port_shader_toast.cpp` (a "Press A or Start to play now" line under the count) and
+the headset's toast through `PortVrHost::ShaderHoldActive()`. Hook in `CSplashScreen::OnMessage`
+before the resume prompt; A or Start on controller 0 plays now. Setting `wait_for_shaders`
+(Video, default on), `MP2_SHADER_HOLD=0|1` for one run.
+
+**Packs.** `gpu_cache.cpp` is byte-identical to Prime 1's (import and hit/miss log), and so are
+the launcher's `ShaderPacks.kt`, `ShaderPackController.kt`, `ShaderCacheTools.kt` (game `echoes`,
+caches in `files/cache`), the Setup tab row, the JNI `gpuIdentity()` and `tools/shader_pack.py`.
+`PrimedGunVrActivity` takes `--es primedgun_test_profile <name>` (user folder
+`profiles/<name>`, so a scripted run has default settings and leaves the player's alone) and
+passes `MP2_CONSOLE` and `MP2_SHADER_HOLD`.
+
+PC checks (RTX 5080, D3D12, scratch `MP2_USER_PATH`/`MP2_CACHE_PATH`, flat): cold, 3705 seed rows
+merged, 1386 pipelines ready in 20.5 s, the hold waited (one run was skipped by a press on the
+attached pad); cold with `MP2_PIPELINE_SEED_EYES=1`, 6612 rows, 2510 pipelines in 45 s, hold
+released on "compile done" after 35.7 s; a pack of that run's cache: 7803 entries imported, 9569
+hits / 0 misses, 2510 pipelines in 1.3 s, no hold. Port tests 70/70. Not checked yet: memory on
+the Quest after the compile, the hold in the headset, the launcher row (the Quest's cold time and
+pack: see the tour results below).
+
+**Shader tour** (`tools/quest_shader_tour.py`, run on the Quest 3 on 2026-12-16; the area
+lists need the disc: `--disc` or `MP2_DISC`). On the Quest, scratch profile, console 4780 over
+`adb forward`: a new game per campaign world (`MP2_WORLD=<world>,<mrea>`), `warp <slot>` to each
+of the 279 area slots `tools/world_areas.py` lists (the `game_end` slots left out: they roll the
+credits), waiting on `status --json` and `settled`; per area four facings, every visor (the dark
+and echo visors redraw the area), the ball with bombs, boost and a power bomb, and the area's
+enemies killed (`objs`, `face`, `kill <uid>`; only the player's area ticks), each class once per
+world. The first area of each world also fires every beam through every visor with a charge and a
+jump per beam, then `pipeline_seed.con`'s missile, combo, power bomb, seeker and screw attack
+moves paced by the clock: lights and fog are uniforms, not pipeline keys, so the arm cannon and its
+shots draw with the same pipelines everywhere. The pause screen once per world, and at its last
+area Samus dies (`kill` without an id). It exports the app's caches before and after;
+`primedgun_seed.py build` then takes the PC cache and the export. Resumable (`done.txt`).
+
+Results (Quest 3, 2026-12-16, 1 h 20): 279 of 279 areas, no failure, 38 enemy classes killed
+(Dark Samus, the Ing, Splinters, Sporb parts, turrets among them). The tour ran on the build with
+the seed lookup bug, so its export holds only what the tour drew (7877 rows), which is what the
+tour is for. The player's alpha.2 Quest cache was already epoch 3 and the tour's export holds it.
+New `assets/primedgun_pipeline_cache.db` from the PC cache and the export: 16674 rows (the
+PC-only seed had 9519): mono 5926, MultiviewClip 5347, MultiviewFull 54, EyeClipImmediate 5347;
+67.6 MiB, so the Android library is 109 MB (was 76; the APK 33.8 MB).
+
+On the Quest 3 with the seed lookup fixed: 78 upstream rows and 11327 PrimedGun rows merged (the
+5347 EyeClipImmediate rows left out: PC VR draws with them, the Quest does not), 3622 pipelines.
+Cold start (caches cleared, headset awake): the hold estimated 86 s and let go at 97.9 s on
+"compile done", pipelines ready at 99.8 s. Pack (1.0.0-beta.3 dev build, versionCode 7, GPU
+identity e3a6c1b189640743): 11691 Dawn entries, 79.3 MiB of blobs, a 91.1 MiB file. `verify` on
+cleared caches: 11691 imported, 3622 pipelines ready in 7.6 s, 13562 hits / 0 misses. 7.6 s is
+still over the hold's 5 s, so a pack start shows the count for about 6 s (Prime 1's 4.6 s does
+not hold). Not published: a pack is only valid for the exact APK released. Not measured: memory
+after the compile.
+
+The first capture failed twice at the desk: the guardian's out-of-boundary dialog kept the
+launcher's window from being placed (and most likely held the game at GPU init for the whole
+900 s), and the shell cannot overwrite the game's own 0640 log, only remove it.
+`shader_pack.py` now pauses the guardian for its run, removes before giving logs back, and does
+its cleanup even when the restore fails.
+
 ## VR menu CROSSHAIR switch (2026-11-24)
 
 The user asked for a way to turn the aiming crosshair off in the headset. Same change as Prime 1's:

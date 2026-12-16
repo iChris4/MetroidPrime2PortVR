@@ -600,6 +600,11 @@ Video > Quality and Frame rate:
 - `show_shader_compilation`, `show_menu_hint`: Quality > Show shader compilation (a toast while
   the startup pipeline queue compiles), Show F1 hint at launch; env `MP2_SHOW_SHADER_COMPILATION`,
   `MP2_SHOW_MENU_HINT`.
+- `wait_for_shaders`: Quality > Wait for shaders at a cold start (on by default). When the startup
+  shader compile would take more than about five seconds (a new install, an app or GPU driver
+  update), the boot stays on the first logo with the compile count until it is done, so play starts
+  without shader stutter; A or Start plays at once, and a warm start never waits. Env
+  `MP2_SHADER_HOLD`.
 - `show_cheats`: Debug > Show cheats (only reveals the cheat rows; God mode itself is never
   saved).
 - `per_pixel_lighting`: Quality > Per-pixel lighting (Aurora lights per pixel); env

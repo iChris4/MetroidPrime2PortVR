@@ -296,6 +296,10 @@ void DrawVideoQuality() {
   CheckboxTip("Show shader compilation", &sShowShaderCompilation,
                   "A count at the top of the screen while the shader cache compiles at startup (longest on the first\n"
                   "start after an install or update). Draws whose shader isn't ready yet are skipped.");
+  CheckboxTip("Wait for shaders at a cold start", &sWaitForShaders,
+                  "When the startup compile would take more than a few seconds (a new install, an app or GPU\n"
+                  "driver update), the boot stays on the first logo until it is done, so play starts without\n"
+                  "shader stutter. A or Start plays at once. A warm start never waits.");
   CheckboxTip("Show F1 hint at launch", &sShowMenuHint,
                   "A note in the top left corner for the first seconds of each launch saying how to\n"
                   "open this panel.");

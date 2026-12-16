@@ -21,6 +21,7 @@
 #include "port_overlay.h"
 #include "port_overlay_internal.h"
 #include "port_savestate.h"
+#include "port_shader_toast.h"
 #include "port_textures.h"
 #include "port_warp.h"
 
@@ -155,6 +156,8 @@ bool ShaderCompilationProgress(uint32_t& done, uint32_t& total) {
   total = done + stats->queuedPipelines;
   return true;
 }
+
+bool ShaderHoldActive() { return PortShaderToast::HoldActive(); }
 
 void CheatFullHealth() { PortDebug::CheatFullHealth(); }
 void CheatGrantEverything() { PortDebug::CheatGrantEverything(); }

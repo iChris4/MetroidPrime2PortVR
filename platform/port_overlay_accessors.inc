@@ -160,6 +160,7 @@ PORT_GET_INT_IN(DynamicResTarget, "MP2_DYNAMIC_RES_TARGET", sDynamicResTarget, 0
 PORT_GET_FLOAT_IN(DynamicResMin, "MP2_DYNAMIC_RES_MIN", sDynamicResMin, kDynamicResMinLowest, 4.f)
 PORT_GET_INT_IN(UpscaleSharpenAmount, "MP2_UPSCALE_SHARPEN_AMOUNT", sSharpenAmount, 0, 100)
 PORT_GET_BOOL(ShowShaderCompilation, "MP2_SHOW_SHADER_COMPILATION", sShowShaderCompilation)
+PORT_GET_BOOL(WaitForShaders, "MP2_SHADER_HOLD", sWaitForShaders)
 PORT_GET_BOOL(ShowMenuHint, "MP2_SHOW_MENU_HINT", sShowMenuHint)
 PORT_GET_BOOL(PerPixelLighting, "MP2_PER_PIXEL_LIGHTING", sPerPixelLighting)
 PORT_GET_BOOL(OpenGles, "MP2_OPENGLES", sOpenGles)

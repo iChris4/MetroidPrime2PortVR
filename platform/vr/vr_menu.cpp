@@ -264,15 +264,16 @@ void UpdateToast(Menu& menu, bool compiling, uint32_t done, uint32_t total) noex
         }
         return;
     }
+    const bool holding = toast == Menu::Toast::Compile && PortVrHost::ShaderHoldActive();
     const uint32_t key = toast == Menu::Toast::Resume
                              ? (question.afterCrash ? 1u : 0u) | (question.crashedAgain ? 2u : 0u)
-                             : VrMenu::CompileToastKey(done, total);
+                             : VrMenu::CompileToastKey(done, total, holding);
     if (toast != menu.toast || key != menu.toast_key) {
         const VrMenu::Pixels pixels =
             toast == Menu::Toast::Resume
                 ? VrMenu::BuildResumeToastPixels(question.room, question.saved, question.afterCrash,
                                                  question.crashedAgain)
-                : VrMenu::BuildCompileToastPixels(done, total);
+                : VrMenu::BuildCompileToastPixels(done, total, holding);
         aurora_set_stereo_panel_image(pixels.data(), VrMenu::kWidth, VrMenu::kImageHeight);
         menu.toast_key = key;
     }

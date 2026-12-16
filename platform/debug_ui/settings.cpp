@@ -676,6 +676,7 @@ const SettingKey kSettingKeys[] = {
      [](std::ostream& out) { out << PortPhoto::Speed(); }, false, "4", "1.5"},
     // Video > Quality, Frame rate and Compatibility rows from MP1 (f1b).
     BoolKey< &sShowShaderCompilation >("show_shader_compilation"),
+    BoolKey< &sWaitForShaders >("wait_for_shaders"),
     BoolKey< &sShowMenuHint >("show_menu_hint"),
     BoolKey< &sShowCheats >("show_cheats"),
     BoolKey< &sPerPixelLighting >("per_pixel_lighting"),

@@ -43,6 +43,8 @@ void PollSettingsFile(bool force);
 
 // The startup shader compile while it runs (as the desktop toast shows it).
 bool ShaderCompilationProgress(uint32_t& done, uint32_t& total);
+// The boot waits on its first logo for that compile (port_shader_hold.h): the toast says how to skip.
+bool ShaderHoldActive();
 
 // The boot's quick resume question while the game waits on its answer: the desktop prompt is an
 // ImGui window the headset never shows. The pad answers it, A yes and B no.

@@ -58,7 +58,7 @@ open class PrimedGunVrActivity : SDLActivity() {
         if (optionsOnly) AuroraSurface(context) else QuestSurface(context)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val user = QuestStorage.userFolder(this)
+        val user = testProfile() ?: QuestStorage.userFolder(this)
         if (!optionsOnly) QuestStorage.clearLastError(this)
         writePortPaths(user)
         Os.setenv("MP2_NO_DISC_DIALOG", "1", true)
@@ -100,6 +100,26 @@ open class PrimedGunVrActivity : SDLActivity() {
             Log.e(TAG, "SDL could not load the game library; leaving")
             finish()
         }
+    }
+
+    /**
+     * `--es primedgun_test_profile <name>` (letters and digits) from the desk scripts
+     * (tools/shader_pack.py, tools/quest_shader_tour.py): this run's user folder is
+     * `<user folder>/profiles/<name>`, so its settings are the defaults and the player's
+     * settings, saves, quick resume and logs stay untouched. The disc is still the player's.
+     * The next start without the extra writes the player's folder back to port_paths.txt.
+     */
+    private fun testProfile(): File? {
+        if (optionsOnly) return null
+        val name = intent?.getStringExtra(EXTRA_TEST_PROFILE) ?: return null
+        if (!TEST_PROFILE_NAME.matches(name)) {
+            Log.w(TAG, "Ignoring the test profile \"$name\": letters and digits only")
+            return null
+        }
+        val folder = File(File(QuestStorage.userFolder(this), "profiles"), name)
+        folder.mkdirs()
+        Log.i(TAG, "Test profile: ${folder.absolutePath}")
+        return folder
     }
 
     /**
@@ -228,6 +248,11 @@ open class PrimedGunVrActivity : SDLActivity() {
         private val TEST_ENVIRONMENT =
             listOf("MP2_WORLD", "MP2_SKIP_FRONTEND", "MP2_NEW_GAME", "MP2_SKIP_INTRO", "MP2_SKIP_CINEMATICS",
                 "MP2_FRAMES", "MP2_SHOT_AT", "MP2_CONSOLE_AT", "MP2_EXIT_AT", "MP2_LOAD_STATE", "MP2_VR_LOG",
-                "MP2_FOVEATION", "MP2_FDM_DEVICE", "MP2_DEBUG_VRGUN", "MP2_RESUME_ANSWER", "AURORA_SCREENSHOT_EYES")
+                "MP2_FOVEATION", "MP2_FDM_DEVICE", "MP2_DEBUG_VRGUN", "MP2_RESUME_ANSWER", "AURORA_SCREENSHOT_EYES",
+                // The console for the shader tour (tools/quest_shader_tour.py, over adb forward) and
+                // the shader hold's one-run switch.
+                "MP2_CONSOLE", "MP2_SHADER_HOLD")
+        private const val EXTRA_TEST_PROFILE = "primedgun_test_profile"
+        private val TEST_PROFILE_NAME = Regex("[A-Za-z0-9]{1,32}")
     }
 }

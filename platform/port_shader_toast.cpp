@@ -2,7 +2,9 @@
 #include "port_shader_toast.h"
 
 #include "port_game_ui.h"
+#include "port_log.h"
 #include "port_overlay.h"
+#include "port_shader_hold.h"
 
 #include <aurora/gfx.h>
 
@@ -12,12 +14,17 @@
 
 #include <chrono>
 #include <cstdio>
+#include <utility>
 
 namespace PortShaderToast {
 namespace {
 // Not a unique_ptr (see port_game_ui.h: one deleted while the program exits hangs it); freed once
 // the startup compile is done. Text, as the launch hint is: it only draws once its shaders are, and the font's are among the first compiled.
 PortGameUi::Text* sText = nullptr;
+// The second line while the boot waits for the compile (HoldTick).
+PortGameUi::Text* sHint = nullptr;
+PortShaderHold::Decider sHold;
+bool sHoldSkip = false;
 bool sStartupDone = false;
 bool sQueued = false;
 std::chrono::steady_clock::time_point sQueuedSince;
@@ -34,12 +41,53 @@ bool HiddenInHeadset() {
 }
 } // namespace
 
+bool HoldTick() {
+  using PortShaderHold::State;
+  if (sHold.state() == State::Released) {
+    return false;
+  }
+  const AuroraStats* stats = aurora_get_stats();
+  if (stats == nullptr) {
+    return false;
+  }
+  const double now =
+      std::chrono::duration< double >(std::chrono::steady_clock::now().time_since_epoch()).count();
+  const State before = sHold.state();
+  // No front-end pause of background builds in this port: nothing holds them back.
+  const State state = sHold.Update(now, stats->createdPipelines, stats->queuedPipelines,
+                                   std::exchange(sHoldSkip, false), PortOverlay::WaitForShaders(), false);
+  if (state != before) {
+    if (state == State::Holding) {
+      PortLog::Write("port: shader hold: %u pipelines queued, about %.0f s at the measured rate; the boot waits\n",
+                     stats->queuedPipelines, sHold.eta());
+    } else if (before == State::Holding) {
+      PortLog::Write("port: shader hold: released after %.1f s (%s), %u pipelines still queued\n",
+                     now - sHold.holdStart(), PortShaderHold::ReleaseName(sHold.released()),
+                     stats->queuedPipelines);
+    } else {
+      PortLog::Write("port: shader hold: not needed (%s, %u pipelines queued)\n",
+                     PortShaderHold::ReleaseName(sHold.released()), stats->queuedPipelines);
+    }
+  }
+  return state == State::Holding;
+}
+
+void HoldSkip() {
+  if (sHold.state() == PortShaderHold::State::Holding) {
+    sHoldSkip = true;
+  }
+}
+
+bool HoldActive() { return sHold.state() == PortShaderHold::State::Holding; }
+
 void Draw() {
   const AuroraStats* stats = aurora_get_stats();
   if (stats != nullptr && stats->queuedPipelines == 0) {
     sStartupDone = true;
     delete sText;
     sText = nullptr;
+    delete sHint;
+    sHint = nullptr;
   }
   if (!PortOverlay::ShowShaderCompilation() || stats == nullptr || sStartupDone ||
       HiddenInHeadset()) {
@@ -68,13 +116,25 @@ void Draw() {
   }
   sText->SetText(text);
   sText->Draw();
+  if (HoldActive()) {
+    if (sHint == nullptr) {
+      const PortGameUi::ScreenRect rect = sText->LastRect();
+      sHint = new PortGameUi::Text(PortGameUi::TextSpec{
+          .text = "Press A or Start to play now",
+          .scale = 0.45f,
+          .placement = {PortGameUi::Anchor::Top, 0.f, (rect.valid ? rect.y1 : 0.06f) + 0.01f},
+      });
+      sHint->SetAlpha(1.f);
+    }
+    sHint->Draw();
+  }
 }
 
 float Bottom() {
   if (sText == nullptr || HiddenInHeadset()) {
     return 0.f;
   }
-  const PortGameUi::ScreenRect rect = sText->LastRect();
+  const PortGameUi::ScreenRect rect = (sHint != nullptr && HoldActive()) ? sHint->LastRect() : sText->LastRect();
   return rect.valid ? rect.y1 : 0.f;
 }
 } // namespace PortShaderToast

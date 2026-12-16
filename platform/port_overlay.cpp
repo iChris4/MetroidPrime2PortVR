@@ -1687,6 +1687,7 @@ int sSharpenMode = 1;
 int sSharpenAmount = 50;
 int sFpsCap = 0;
 bool sShowShaderCompilation = true;
+bool sWaitForShaders = true;
 bool sShowMenuHint = true;
 bool sShowCheats = false;
 bool sPerPixelLighting = false;

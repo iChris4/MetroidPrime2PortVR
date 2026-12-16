@@ -897,6 +897,9 @@ int ClampFpsCap(int fps);
 int FpsCap();
 // The startup toasts (`MP2_SHOW_SHADER_COMPILATION`, `MP2_SHOW_MENU_HINT`); on by default.
 bool ShowShaderCompilation();
+// PrimedGun Echoes: whether a cold start's boot waits on the first logo for the startup shader
+// compile (`MP2_SHADER_HOLD`, setting wait_for_shaders, port_shader_hold.h); on by default.
+bool WaitForShaders();
 bool ShowMenuHint();
 // Aurora's per-pixel lighting (`MP2_PER_PIXEL_LIGHTING`, F1 > Video > Quality); off by default.
 bool PerPixelLighting();
