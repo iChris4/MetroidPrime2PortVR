@@ -396,11 +396,6 @@ void CGrappleArm::Update(float dt, CStateManager& mgr) {
   if (!player) {
     return;
   }
-#ifdef TARGET_PC
-  const auto scale = mScale * (PortVr::VrImmersive() ? .85f * PortVr::GetVrSettings().arm_cannon_scale : 1.f);
-  mArmModel->SetScale(scale);
-  mGrappleGearModel.SetScale(scale);
-#endif
   const CPlayerState::EBeamId beam = player->GetPlayerState()->GetCurrentBeam();
   if (beam != mBeamId) {
     LoadBeamDependencies(beam);
@@ -431,6 +426,12 @@ void CGrappleArm::Update(float dt, CStateManager& mgr) {
       mArmModel->AnimationData()->SetSkinnedModel(skinnedModel);
     }
   }
+  // Apply authored scale after suit/gear reloads; never compound it each tick.
+#ifdef TARGET_PC
+  const auto scale = mScale * (PortVr::VrImmersive() ? .85f * PortVr::GetVrSettings().arm_cannon_scale : 1.f);
+  if (mArmModel) mArmModel->SetScale(scale);
+  mGrappleGearModel.SetScale(scale);
+#endif
   if (mStateFlags == 0) {
     return;
   }
