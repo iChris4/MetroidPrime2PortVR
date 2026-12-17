@@ -228,6 +228,9 @@ public:
 
   EPlayerSuit GetCurrentSuit() const;
   EPlayerSuit GetCurrentSuitRaw() const { return mCurrentSuit; }
+#ifdef TARGET_PC
+  void PortEquipSuit(EPlayerSuit suit) { mCurrentSuit = suit; }
+#endif
   EBeamId GetCurrentBeam() const { return mCurrentBeam; }
   void SetCurrentBeam(EBeamId beam) { mCurrentBeam = beam; }
   bool CanVisorSeeFog(const CStateManager& stateMgr) const;

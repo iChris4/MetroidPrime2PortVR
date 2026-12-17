@@ -220,6 +220,13 @@ public:
   // The pose skinning should draw: a blend of the last two tick poses while a presented frame is
   // drawn, otherwise the sim pose.
   const CPoseAsTransforms_Linear& PortPresentedPose() const;
+  void PortBuildTrackedPose();
+  void PortSetRenderPoseOverride(const CPoseAsTransforms_Linear* pose) const {
+    if (pose) { sPortRenderPoseOwner = this; sPortRenderPoseOverride = pose; }
+    else if (sPortRenderPoseOwner == this) { sPortRenderPoseOwner = nullptr; sPortRenderPoseOverride = nullptr; }
+  }
+  static thread_local const CAnimData* sPortRenderPoseOwner;
+  static thread_local const CPoseAsTransforms_Linear* sPortRenderPoseOverride;
   // Port: the ANCS this animation data was built from (the console's `spawn ... ancs <actor>`).
   CAssetId PortSelfId() const { return mSelfId; }
   // Port: picks an animation from another character of the same ANCS (its PAS database) and makes

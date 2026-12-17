@@ -43,7 +43,7 @@ public:
   // PortVr: the wrist visor display (vr_wrist_visor.cpp) draws the HUD visor menu's models on the
   // off hand: this model's own material and colour path at `transform`, without the depth test,
   // at the alpha of its last HUD draw times `alpha`.
-  void PortDrawWrist(const CTransform4f& transform, float alpha) const;
+  void PortDrawWrist(const CTransform4f& transform, float alpha, bool depthTest = false, const CColor* colorOverride = nullptr) const;
   // The model's mesh in the frame's database (null until the frame has loaded), and how it blends:
   // for the drawn button ring (port_prompt_ring.h).
   const CCubeModel* PortCubeModel() const;

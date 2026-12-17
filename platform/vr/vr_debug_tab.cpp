@@ -189,6 +189,7 @@ void DrawVrDebugTab() {
   ImGui::TextWrapped("Factors of the HUD frame's authored size and distance (PrimedGun: 0.75 and 0.75).");
 
   ImGui::SeparatorText("Arm cannon");
+  changed |= ImGui::SliderFloat("Arm / cannon size", &s.arm_cannon_scale, .6f, 1.2f, "%.2fx");
   changed |= ImGui::Checkbox("Tracked cannon (follows the controller)", &s.patch_cannon_rotation);
   int hand = s.use_right_hand ? 1 : 0;
   if (ImGui::Combo("Hand", &hand, "Left\0Right\0")) {
@@ -215,6 +216,31 @@ void DrawVrDebugTab() {
     s = GetVrSettings();
     changed = false;
   }
+
+  ImGui::SeparatorText("Off-hand calibration");
+  float offhandMm[3] = {s.offhand_offset_x * 1000.f, s.offhand_offset_y * 1000.f,
+                         s.offhand_offset_z * 1000.f};
+  if (ImGui::DragFloat3("Off-hand position X/Y/Z (mm)", offhandMm, 1.f, -1000.f, 1000.f, "%.0f")) {
+    s.offhand_offset_x = offhandMm[0] / 1000.f;
+    s.offhand_offset_y = offhandMm[1] / 1000.f;
+    s.offhand_offset_z = offhandMm[2] / 1000.f;
+    changed = true;
+  }
+  ImGui::TextWrapped("Controller-local: X left/right, Y forward/back, Z up/down. Positive Y moves "
+                     "forward; negative Y moves back. Saved automatically.");
+  float offhandAngles[3] = {s.offhand_pitch, s.offhand_yaw, s.offhand_roll};
+  if (ImGui::DragFloat3("Off-hand pitch/yaw/roll", offhandAngles, 1.f, -180.f, 180.f, "%.0f deg")) {
+    s.offhand_pitch = offhandAngles[0];
+    s.offhand_yaw = offhandAngles[1];
+    s.offhand_roll = offhandAngles[2];
+    changed = true;
+  }
+  float shoulderMm = s.offhand_shoulder_up * 1000.f;
+  if (ImGui::DragFloat("Off-hand shoulder height (mm)", &shoulderMm, 1.f, -500.f, 200.f, "%.0f")) {
+    s.offhand_shoulder_up = shoulderMm / 1000.f;
+    changed = true;
+  }
+  ImGui::TextWrapped("Height adjustment from the native body shoulder: increase to raise it, decrease to lower it.");
 
   ImGui::SeparatorText("Scan visor");
   changed |= ImGui::Checkbox("Scan window zoom", &s.scan_zoom);
@@ -255,6 +281,12 @@ void DrawVrDebugTab() {
   changed |= ImGui::Checkbox("Space warp", &s.space_warp);
   ImGui::TextWrapped("The distortion around charged shots (also Flickerbats, Chozo Ghosts and Metroid Prime). "
                      "Off, it is not drawn in the headset.");
+  changed |= ImGui::Checkbox("Tracked off-hand arm", &s.offhand_arm);
+  changed |= ImGui::Checkbox("Detailed off-hand diagnostic trace", &s.offhand_diagnostics);
+  ImGui::TextWrapped("Writes user/offhand_diagnostics.jsonl with target and rendered joints, tracking poses, "
+                     "camera frames and calibration. Twenty samples per second; files rotate at 32 MiB.");
+  ImGui::TextWrapped("Uses the game arm model. Grip curls the fingers; trigger curls the index finger. "
+                     "Visual only: does not add grabbing or change controls.");
   changed |= ImGui::Checkbox("Crosshair", &s.crosshair);
   ImGui::TextWrapped("The aiming crosshair. Off, it is not drawn in the headset; the lock-on, scan and "
                      "grapple reticles stay.");
@@ -321,8 +353,8 @@ void DrawVrDebugTab() {
   }
 
   ImGui::SeparatorText("Visor selection");
-  changed |= ImGui::Checkbox("Off-hand visor wristband", &s.wrist_visor_enabled);
-  changed |= ImGui::Checkbox("Pick visors with the off hand next to the head", &s.xr_dpad_enabled);
+  ImGui::TextWrapped("Tap and release the right stick for the floating visor, map and pause panel; hold for 1 second to set height. Touch a button with the off-hand index finger; no grip press is needed.");
+  changed |= ImGui::Checkbox("Near-head visor gesture (optional)", &s.xr_dpad_enabled);
   ImGui::TextWrapped("Hold the off-hand controller beside the headset and push its stick: up combat, left scan, "
                      "down dark, right echo. Meanwhile that stick does not move Samus.");
   changed |= ImGui::SliderFloat("Head zone radius", &s.xr_dpad_head_radius, 0.05f, 0.6f, "%.2f m");

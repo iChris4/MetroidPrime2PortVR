@@ -9,6 +9,7 @@
 #include "vr/vr_pad.h"
 #include "vr/vr_settings.h"
 #include "vr/vr_room_scale.h"
+#include "vr/vr_arm_ik.h"
 // The Metroid Prime port's surface culling; a port without it builds without the volume below.
 #if __has_include("port_surface_culling_math.h")
 #include "port_surface_culling_math.h"
@@ -59,6 +60,10 @@ struct CannonState {
     CQuaternion smoothRotation;
     CVector3f smoothPosition;
     CVector3f modelOffsetWorld;
+    bool supportAttached = false, supportCaptured = false, supportRightHand = true;
+    float supportStrength = 0.f, supportScale = 1.f;
+    CVector3f supportLocalPosition;
+    CQuaternion supportLocalRotation;
 };
 CannonState s_cannon;
 float s_ballEntryYaw = 0.f;
@@ -284,7 +289,8 @@ CTransform4f VrHeadFacingTransform(const CTransform4f& cameraXf) noexcept {
     return facing;
 }
 
-bool VrHeadGaze(const CTransform4f& cameraXf, CVector3f& origin, CVector3f& direction) noexcept {
+bool VrHeadGaze(const CTransform4f& cameraXf, CVector3f& origin, CVector3f& direction,
+                CVector3f* up) noexcept {
     if (!ImmersiveNow()) {
         return false;
     }
@@ -303,6 +309,9 @@ bool VrHeadGaze(const CTransform4f& cameraXf, CVector3f& origin, CVector3f& dire
         return false;
     }
     direction.Normalize();
+    if (up) {
+        *up = cameraXf.Rotate(head.Transform(CVector3f(0.f, 0.f, 1.f)));
+    }
     CVector3f offset = CVector3f::Zero();
     if (request.base_valid) {
         const std::array<float, 3> fromBase{
@@ -542,6 +551,7 @@ bool VrFloatingHud() noexcept { return GetVrSettings().floating_hud; }
 bool VrHideHelmet() noexcept { return ImmersiveNow() && !GetVrSettings().visor_helmet_enabled; }
 
 namespace {
+unsigned s_gameMenuGeneration = 0;
 bool s_gameMenuOpen = false; // game thread only, like the message box note
 // The 3D map: its centre 1.2 m ahead, the map camera's view 0.45 m above and
 // below it (about the angle the TV's map fills), nothing nearer than 0.3 m.
@@ -551,7 +561,11 @@ constexpr float kMapHologramClearanceMeters = 0.5f;
 constexpr float kMapHologramNearMeters = 0.3f;
 } // namespace
 
-void VrNoteGameMenu(bool open) noexcept { s_gameMenuOpen = open; }
+void VrNoteGameMenu(bool open) noexcept {
+    if (s_gameMenuOpen != open) ++s_gameMenuGeneration;
+    s_gameMenuOpen = open;
+}
+unsigned VrGameMenuGeneration() noexcept { return s_gameMenuGeneration; }
 
 bool VrGameMenuOpen() noexcept { return s_gameMenuOpen; }
 
@@ -787,6 +801,13 @@ CTransform4f VrTrackingToWorldTransform(const CPlayer& player, const CTransform4
                         x.GetZ(), y.GetZ(), z.GetZ(), origin.GetZ());
 }
 
+CTransform4f VrHeadFollowingTrackingToWorld(const CPlayer& player, const CTransform4f& camera) noexcept {
+    const auto tracking=VrTrackingToWorldTransform(player,camera);
+    const auto yaw=BodyYaw(camera).BuildTransform4f();
+    return CTransform4f::Translate(camera.GetTranslation())*camera.GetRotation()*yaw.GetQuickInverse()*
+        CTransform4f::Translate(-player.GetEyePosition())*tracking;
+}
+
 namespace {
 bool TrackedCannonPose(const CPlayer& player, const CTransform4f& cameraXf,
                        const PortVrSettings& settings, CVector3f& worldPosition,
@@ -823,17 +844,69 @@ bool TrackedCannonPose(const CPlayer& player, const CTransform4f& cameraXf,
     // PrimedGun's position offsets: x right, y up, z back (OpenXR axes), in metres.
     const CVector3f relative =
         PrimeFromXr(relativeXr) * scale +
-        CVector3f(settings.offset_x * scale, -settings.offset_z * scale, settings.offset_y * scale);
+        CVector3f((settings.use_right_hand ? settings.offset_x : -settings.offset_x) * scale,
+                  -settings.offset_z * scale, settings.offset_y * scale);
 
     const CQuaternion body = BodyYaw(cameraXf);
     worldPosition = player.GetEyePosition() + body.Transform(relative);
 
     // PrimedGun's rotation offsets are local yaw (about up), pitch (about
     // right) and roll (about the aim), applied in that order to the controller.
-    const CQuaternion offsets = AxisQuaternion(0.f, 0.f, 1.f, settings.rot_offset_y * kDegreesToRadians) *
+    // Reflect calibration across local X for the opposite hand: yaw and roll
+    // reverse, pitch stays the same. Keep the user's stored numbers unchanged.
+    const float handSign = settings.use_right_hand ? 1.f : -1.f;
+    const CQuaternion offsets = AxisQuaternion(0.f, 0.f, 1.f, handSign * settings.rot_offset_y * kDegreesToRadians) *
                                 AxisQuaternion(1.f, 0.f, 0.f, settings.rot_offset_x * kDegreesToRadians) *
-                                AxisQuaternion(0.f, 1.f, 0.f, -settings.rot_offset_z * kDegreesToRadians);
+                                AxisQuaternion(0.f, 1.f, 0.f, -handSign * settings.rot_offset_z * kDegreesToRadians);
     worldRotation = (body * PrimeFromXr(hand.aim_pose.orientation) * offsets).BuildNormalized();
+    if (s_cannon.supportAttached) {
+        CTransform4f offhand=CTransform4f::Identity();
+        bool trigger=false;
+        float offhandScale=scale;
+        const unsigned offhandIndex=settings.use_right_hand ? 0u : 1u;
+        if (!VrPhysicalGripPressed(snapshot,offhandIndex) ||
+            !VrOffHandGrip(player,cameraXf,offhand,trigger,offhandScale)) {
+            s_cannon.supportAttached=s_cannon.supportCaptured=false;
+        } else {
+            const auto separation=offhand.GetTranslation()-worldPosition;
+            const auto offRotation=CQuaternion::FromMatrix(offhand).BuildNormalized();
+            if (!s_cannon.supportCaptured || s_cannon.supportRightHand!=settings.use_right_hand ||
+                std::abs(s_cannon.supportScale-scale)>.001f) {
+                // Capture physical controllers, never the already-snapped visual
+                // wrist. Otherwise the two-hand pose feeds back into itself.
+                s_cannon.supportLocalPosition=worldRotation.BuildInverted().Transform(separation);
+                s_cannon.supportLocalRotation=(worldRotation.BuildInverted()*offRotation).BuildNormalized();
+                s_cannon.supportRightHand=settings.use_right_hand;
+                s_cannon.supportScale=scale;
+                s_cannon.supportCaptured=true;
+            }
+            const float strength=std::clamp(s_cannon.supportStrength,0.f,1.f);
+            const float restDistance=s_cannon.supportLocalPosition.Magnitude();
+            if (separation.Magnitude()>restDistance+.30f*scale) {
+                // A deliberate pull-away must still release the support hold.
+                s_cannon.supportAttached=s_cannon.supportCaptured=false;
+            } else {
+                const auto expectedOffRotation=worldRotation*s_cannon.supportLocalRotation;
+                const auto handDelta=(offRotation*expectedOffRotation.BuildInverted()).BuildNormalized();
+                worldRotation=(CQuaternion::SlerpLocal(CQuaternion::NoRotation(),handDelta,
+                    .15f*strength)*worldRotation).BuildNormalized();
+                const auto expectedLine=worldRotation.Transform(s_cannon.supportLocalPosition);
+                if (restDistance>.08f*scale && separation.Magnitude()>.08f*scale) {
+                    const auto vec=[](const CVector3f& v) { return ArmIK::Vec{v.GetX(),v.GetY(),v.GetZ()}; };
+                    const auto arc=ArmIK::ShortestArc(vec(expectedLine),vec(separation));
+                    const CQuaternion align(float(arc.w),CVector3f(float(arc.v.x),float(arc.v.y),float(arc.v.z)));
+                    worldRotation=(CQuaternion::SlerpLocal(CQuaternion::NoRotation(),align,
+                        .65f*strength)*worldRotation).BuildNormalized();
+                }
+                // Share residual translation, keeping the weapon hand dominant.
+                auto correction=offhand.GetTranslation()-
+                    (worldPosition+worldRotation.Transform(s_cannon.supportLocalPosition));
+                if (correction.Magnitude()>.20f*scale)
+                    correction=correction.AsNormalized()*(.20f*scale);
+                worldPosition+=correction*(.35f*strength);
+            }
+        }
+    }
     return true;
 }
 } // namespace
@@ -875,15 +948,75 @@ bool VrCannonTransform(const CStateManager& mgr, const CPlayer& player, const CT
 
     gunXf = s_cannon.smoothRotation.BuildTransform4f();
     gunXf.SetTranslation(s_cannon.smoothPosition);
-    const CVector3f modelLocal(settings.model_offset_x * scale,
+    const CVector3f modelLocal((settings.use_right_hand ? settings.model_offset_x : -settings.model_offset_x) * scale,
                                (kModelForwardBackOffset + settings.model_offset_y) * scale,
                                settings.model_offset_z * scale);
-    s_cannon.modelOffsetWorld = gunXf.Rotate(modelLocal);
+    s_cannon.modelOffsetWorld = gunXf.Rotate(modelLocal*settings.arm_cannon_scale);
     s_cannon.tracked = true;
     return true;
 }
 
+// Off-hand pose conversion adapted from PrimoidVR, Nishirasu (RCPrevidi), 8f2e58d.
+bool VrOffHandGrip(const CPlayer& player, const CTransform4f& cameraXf, CTransform4f& gripXf,
+                   bool& trigger, float& unitsPerMeter, CTransform4f* aimXf) noexcept {
+    if (!ImmersiveNow()) {
+        return false;
+    }
+    const PortVrSettings settings = GetVrSettings();
+    const auto snapshot = OpenXRGetInputSnapshot();
+    const auto& hand = snapshot.controllers[settings.use_right_hand ? 0 : 1];
+    const auto& head = snapshot.head_pose;
+    const bool runtimeActive = snapshot.runtime_active;
+    if (!runtimeActive || !hand.connected || !hand.grip_pose.valid) {
+        return false;
+    }
+    OpenXRFrameRequest request{};
+    const bool haveRequest = OpenXRLatestFrameRequest(request);
+    unitsPerMeter = haveRequest && request.units_per_meter > 0.f ? request.units_per_meter : settings.world_scale;
+    std::array<float, 3> base{};
+    if (haveRequest && request.base_valid) {
+        base = request.base_position;
+        if (s_roomScale.valid && request.tracking_origin_generation == s_roomScale.generation) {
+            base[0] += s_roomScale.consumed[0];
+            base[2] += s_roomScale.consumed[2];
+        }
+    } else if (head.valid) {
+        base = head.position;
+    }
+    const std::array<float, 3> relativeXr{
+        hand.grip_pose.position[0] - base[0],
+        hand.grip_pose.position[1] - base[1],
+        hand.grip_pose.position[2] - base[2],
+    };
+    const CQuaternion body = BodyYaw(cameraXf);
+    gripXf = (body * PrimeFromXr(hand.grip_pose.orientation)).BuildNormalized().BuildTransform4f();
+    gripXf.SetTranslation(player.GetEyePosition() + body.Transform(PrimeFromXr(relativeXr) * unitsPerMeter));
+    if (aimXf != nullptr) {
+        *aimXf = gripXf;
+        if (hand.aim_pose.valid) {
+            const std::array<float, 3> aimRelativeXr{
+                hand.aim_pose.position[0] - base[0],
+                hand.aim_pose.position[1] - base[1],
+                hand.aim_pose.position[2] - base[2],
+            };
+            *aimXf = (body * PrimeFromXr(hand.aim_pose.orientation)).BuildNormalized().BuildTransform4f();
+            aimXf->SetTranslation(player.GetEyePosition() +
+                                  body.Transform(PrimeFromXr(aimRelativeXr) * unitsPerMeter));
+        }
+    }
+    trigger = hand.trigger_click || hand.trigger_value > 0.5f;
+    return true;
+}
+
 bool VrCannonTracked() noexcept { return s_cannon.tracked; }
+
+bool VrCannonSupportHeld() noexcept { return s_cannon.supportAttached; }
+
+void VrNoteCannonSupport(bool attached,float strength) noexcept {
+    if (!attached || !s_cannon.supportAttached) s_cannon.supportCaptured=false;
+    s_cannon.supportAttached=attached;
+    s_cannon.supportStrength=attached ? std::clamp(strength,0.f,1.f) : 0.f;
+}
 
 namespace {
 // The gamepad's aim (VrPadAimTurn): where the cannon points in the camera's

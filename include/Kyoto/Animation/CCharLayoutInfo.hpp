@@ -48,6 +48,8 @@ public:
 
   const CCharLayoutNode& GetSegmentData(const CSegId& seg) const { return (*mNodes)[seg]; }
 
+  bool ContainsSegment(CSegId id) const { return mNodes->ContainsDataFor(id); }
+  CVector3f GetReferenceStanceOffset(CSegId id) const { return GetSegmentData(id).GetReferenceStanceOffset(); }
   int GetNumSegments() const { return mNodes->GetNumNodes(); }
 
   const CSegIdList& GetBodyPartSegIds() const { return mSegIdList; }

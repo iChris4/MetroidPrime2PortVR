@@ -1,5 +1,8 @@
 #ifndef _CPLAYERGUN
 #define _CPLAYERGUN
+#ifdef TARGET_PC
+#include "vr/vr_offhand.h"
+#endif
 
 #include "Kyoto/Audio/CSfxHandle.hpp"
 #include "Kyoto/CDependencyGroupToken.hpp"
@@ -100,6 +103,13 @@ public:
   };
 
   CPlayerGun(TUniqueId playerId, int characterIndex);
+#ifdef TARGET_PC
+  CTransform4f PortCannonSupportFrame(const CStateManager& mgr) const;
+  CTransform4f PortBeamMuzzleTransform() const { return mGunWorldXf * mBeamLocalXf; }
+  void PortRenderScanOverlay(const CStateManager& mgr) const;
+  void PortRenderOffhand(const CStateManager& mgr) const;
+  bool PortOffhandIndexTip(CVector3f& world) const { return mPortOffhandArm.IndexTip(world); }
+#endif
   CGrappleArm* GrappleArm() { return mGrappleArm.get(); }
   ~CPlayerGun() override;
   void AcceptScriptMsg(CStateManager& mgr, const CScriptMsg& msg) override;
@@ -393,6 +403,7 @@ private:
   // Port: Remastered charge (Power Beam only), see CPlayerGun::PortRapidChargeShot.
   // Hand on cannon (PortOverlay::HandOnCannon): how long Samus has stood still under direct aim,
   // and whether that holds R's free-look pose (left hand on the cannon).
+  PortVr::OffhandArm mPortOffhandArm;
   float mPortStillTime = 0.f;
   bool mPortHandOnCannon = false;
   bool mPortRapidCharge;

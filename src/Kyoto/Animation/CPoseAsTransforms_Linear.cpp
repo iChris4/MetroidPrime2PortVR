@@ -19,7 +19,7 @@ const CMatrix3f& CPoseAsTransforms_Linear::GetTransformMinusOffset(const CSegId&
   return mElements[seg.val()].mRotation;
 }
 
-CMatrix3f CPoseAsTransforms_Linear::GetRotation(const CSegId& seg) {
+CMatrix3f CPoseAsTransforms_Linear::GetRotation(const CSegId& seg) const {
   if (mScales.size() != 0) {
     return mUnscaledRotations[seg.val()];
   }

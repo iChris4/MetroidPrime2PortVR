@@ -5,6 +5,7 @@
 #include "dolphin/os.h"
 #include "port_breadcrumb.h"
 #include "port_cannon_repair.h"
+#include "port_offhand_repair.h"
 #include "rstl/vector.hpp"
 #include <stdio.h>
 #include <string.h>
@@ -79,6 +80,7 @@ CResLoader::CResLoader()
 CResLoader::~CResLoader() {
 #ifdef TARGET_PC
   PortCannonRepair::Reset();
+  PortOffhandRepair::Reset();
 #endif
   for (PakList::iterator it = mPakLoadingList.begin(); it != mPakLoadingList.end(); ++it) {
     CPakFile* pak = it->get();
@@ -168,6 +170,7 @@ CPakFile* CResLoader::FindResource(const SObjectTag& tag) {
 #ifdef TARGET_PC
 void CResLoader::PortReopenPaks(void (*between)()) {
   PortCannonRepair::Reset();
+  PortOffhandRepair::Reset();
   struct SPak {
     rstl::auto_ptr< CPakFile >* slot;
     rstl::string name;

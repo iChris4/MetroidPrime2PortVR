@@ -1320,6 +1320,11 @@ CPlayerGun::CMotionState::CMotionState(float extendDistance)
 
 void CPlayerGun::CMotionState::Update(bool firing, float dt, CTransform4f& transform,
                                       CStateManager& mgr) {
+#ifdef TARGET_PC
+  const auto trackedBase=transform;
+  const bool lockExtension=mExtendParabola && mMotionState==kMS_LockOn;
+#endif
+
   if (firing) {
     mFireState = kFS_StartFire;
     mFireTime = 0.f;
@@ -1392,6 +1397,15 @@ void CPlayerGun::CMotionState::Update(bool firing, float dt, CTransform4f& trans
       mExtendParabolaDelayTimer = 0.f;
     }
   }
+#ifdef TARGET_PC
+  if(PortVr::VrCannonTracked()){
+    const auto motion=trackedBase.GetQuickInverse()*transform;
+    auto rotation=lockExtension ? CQuaternion::NoRotation():CQuaternion::FromMatrix(motion).BuildNormalized();
+    if(PortVr::VrCannonSupportHeld())rotation=CQuaternion::SlerpLocal(CQuaternion::NoRotation(),rotation,.15f).BuildNormalized();
+    transform=trackedBase*rotation.BuildTransform4f();
+  }
+#endif
+
 }
 
 void CPlayerGun::AcceptScriptMsg(CStateManager& mgr, const CScriptMsg& msg) {
@@ -1717,6 +1731,7 @@ void CPlayerGun::Render(const CStateManager& mgr, const CVector3f& cameraTransla
   CGraphics::SetViewPointMatrix(effectView);
 #ifdef TARGET_PC
   CGraphics::SetViewPointMatrix(portWorldView);
+  PortRenderOffhand(mgr);
 #endif
   CGraphics::SetDepthRange(1.f / 8.f, 1.f);
   CGraphics::SetProjectionState(backupProjection);
@@ -1765,6 +1780,60 @@ void CPlayerGun::PortRenderThirdPersonFx(const CStateManager& mgr,
 }
 #endif
 
+#ifdef TARGET_PC
+CTransform4f CPlayerGun::PortCannonSupportFrame(const CStateManager& mgr) const {
+  // Same elbow-relative arm mount as UpdateLeftArmTransform/CGrappleArm::Render,
+  // with the VR cannon's cosmetic size reduction and model calibration applied.
+  const auto pos=mgr.GetCameraManager(0)->GetGlobalCameraTranslation(mgr, true);
+  return CTransform4f::Translate(pos+PortVr::VrCannonModelOffsetWorld())*
+      PortVr::VrWeaponModelTransform(mGunWorldXf)*mElbowLocalXf*
+      CTransform4f::Translate(CVector3f(-.81f,-.36f,.36f)*PortVr::GetVrSettings().arm_cannon_scale);
+}
+void CPlayerGun::PortRenderScanOverlay(const CStateManager& mgr) const {
+  const auto projection = CGraphics::GetProjectionState();
+  const auto view = CGraphics::GetViewMatrix(), model = CGraphics::GetModelMatrix();
+  const float nearDepth = CGraphics::GetDepthNear(), farDepth = CGraphics::GetDepthFar();
+  const auto& camera = *mgr.GetCameraManager(0)->GetCurrentCamera(mgr, true);
+  CGraphics::SetPerspective(camera.GetRenderFov(),camera.GetAspectRatio(),
+      camera.GetNearClipDistance(),camera.GetFarClipDistance());
+  CGraphics::SetViewPointMatrix(PortVr::VrRoomScaleCameraTransform(
+      mgr.GetCameraManager(0)->GetSimulationCameraTransform(mgr, true)));
+  if (PortOverlay::ScanShoot())
+    Render(mgr,mgr.GetCameraManager(0)->GetGlobalCameraTranslation(mgr, true),
+        CModelFlags::AlphaBlended(mgr.GetPlayer(0)->GetGunAlpha()));
+  else
+    PortRenderOffhand(mgr);
+  CGraphics::SetDepthRange(nearDepth,farDepth);
+  CGraphics::SetProjectionState(projection);
+  CGraphics::SetViewPointMatrix(view);
+  CGraphics::SetModelMatrix(model);
+}
+void CPlayerGun::PortRenderOffhand(const CStateManager& mgr) const {
+  // Scan Visor hides the cannon, but must not hide the independently tracked hand.
+  const auto projection = CGraphics::GetProjectionState();
+  const float nearDepth = CGraphics::GetDepthNear(), farDepth = CGraphics::GetDepthFar();
+  const auto& camera = *mgr.GetCameraManager(0)->GetCurrentCamera(mgr, true);
+  CGraphics::SetPerspective(camera.GetRenderFov(),camera.GetAspectRatio(),
+      camera.GetNearClipDistance(),camera.GetFarClipDistance());
+  CGraphics::SetDepthRange((1.f/32.f),(1.f/8.f));
+  // Attached wrist and cannon share the same parent interpolation. Blending
+  // the arm independently made its support contact drift during lock/recoil.
+  const auto heldView=PortGunView(mgr,CGraphics::GetViewMatrix());
+  mPortOffhandArm.Render(mgr,&mLights,PortVr::VrCannonSupportHeld() ? &heldView : nullptr);
+#ifdef MP_ENABLE_SMOKE_DRIVER
+  static bool scanReported = false;
+  if (!scanReported && port::EnvFlag("MP_SMOKE_OFFHAND") && mPortOffhandArm.Visible() &&
+      mgr.GetPlayerState()->GetActiveVisor(mgr)==CPlayerState::kPV_Scan) {
+    PortLog::Write("[vr] scan off-hand render test: tracked arm drawn with cannon hidden\n");
+    scanReported = true;
+  }
+#endif
+  CGraphics::SetDepthRange(nearDepth,farDepth);
+  CGraphics::SetProjectionState(projection);
+}
+
+#endif
+
 void CPlayerGun::Reset(CStateManager& mgr) {
   CPlayerGunBase::Reset(mgr);
   ResetCharge(mgr, false);
@@ -1776,6 +1845,16 @@ void CPlayerGun::Reset(CStateManager& mgr) {
 }
 
 void CPlayerGun::Update(float dt, CStateManager& mgr) {
+#ifdef TARGET_PC
+  struct UpdateOffhandOnExit {
+    PortVr::OffhandArm& arm; CStateManager& mgr; float dt;
+    ~UpdateOffhandOnExit() { arm.Update(mgr,dt); }
+  } updateOffhand{mPortOffhandArm,mgr,dt};
+  if (PortVr::VrImmersive()) {
+    mAuxWeapon->PortKeepResourcesResident();
+    for (auto* beam : mSelectableBeams) if (beam) { beam->InitializeResources(mgr); beam->PortKeepResourcesResident(); }
+  }
+#endif
   if (gpMain->IsMaxSpeed()) {
     return;
   }
@@ -3472,6 +3551,9 @@ CTransform4f CPlayerGun::GetLocatorTransform(const CModelData& model, const rstl
 
 void CPlayerGun::DrawArm(const CStateManager& mgr, const CVector3f& cameraTranslation,
                          const CModelFlags& flags) const {
+#ifdef TARGET_PC
+  if (mPortOffhandArm.Visible()) return;
+#endif
   if (mGrappleArm->GetStateFlags() == 0) {
     return;
   }

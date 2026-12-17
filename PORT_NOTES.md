@@ -102,3 +102,26 @@ load-bearing: it maps MEM1 and sets the arena bounds. Without it `OSGetArenaLo/H
   `cmake --build build-port-link --target metroid_prime2_port`. `MP_SDK_HEADERS_ONLY=ON` (the CMake
   default) compiles against Aurora's headers without linking Aurora.
 - `tools/probe_sources.sh` syntax-checks every source without a configure (`-v` prints errors).
+
+
+## Echoes offhand port (December 2026)
+
+Ported PrimedGun commits `cf6aa1c63` through `6dd391ab9` on top of Echoes
+`c320ca1a0a51`. Includes controller-driven native arms/fingers, adaptive shoulder
+and elbow placement, support grips, two-hand aiming, the six-button quick panel,
+height calibration persistence, arm sizing, resource residency and scan-safe
+hand/panel rendering. Echoes' map-world custom binding and existing VR fixes remain.
+
+Echoes uses linear poses, a shared grapple skeleton and Varia/Dark/Light suit skins,
+so the port builds native linear poses and swaps native CMDL/CSKR resources rather
+than importing Prime 1 character indices or skeleton assets. The arm fade is a
+render-only pose override. Gameplay poses, grapple forces and collision shapes stay
+native. Boundary repairs require the retail fingerprint and compatible matrix banks;
+unsafe cross-bank boundaries (including the Dark Suit's) retain their native mesh.
+Existing shader configuration bits remain in place; fade uses a spare padding bit.
+
+Validation: Windows OpenXR build, port regression tests, GX/graphics recording tests,
+and isolated landing-site runs with all three suits, reach assertions and quick-panel
+screenshots. Synthetic reach checks keep the tracked wrist within 1 mm. No disc assets
+or smoke screenshots are committed. Real controller/headset use, active grappling and
+Quest execution still require playtesting; no APK was built for this port.
