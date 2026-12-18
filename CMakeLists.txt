@@ -1227,6 +1227,10 @@ if(AURORA_SDL3_TARGET)
         INCLUDES platform/include)
     # The boot's wait for a cold startup compile (platform/include/port_shader_hold.h).
     mp_port_test(port_shader_hold_tests SOURCES tests/port_shader_hold.cpp INCLUDES platform/include)
+    mp_port_test(port_seg_id_map_tests
+        SOURCES tests/port_seg_id_map.cpp src/Kyoto/Animation/CCharAnimMemoryMetrics.cpp
+        INCLUDES include extern/aurora/include extern/musyx-port/include
+        DEFINITIONS TARGET_PC VERSION=0 BUILD_VERSION=0)
     mp_port_test(port_vr_arm_ik_tests
         SOURCES tests/port_vr_arm_ik.cpp
         INCLUDES platform/include)

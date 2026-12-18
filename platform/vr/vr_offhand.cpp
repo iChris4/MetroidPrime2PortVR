@@ -140,14 +140,18 @@ ArmIK::BodyReference NativeBodyReference(const CPlayer& player) {
   const auto shoulder=bone("L_shoulder"),collar=bone("L_collar"),elbow=bone("L_elbow"),wrist=bone("L_wrist");
   if(!layout->ContainsSegment(eye) || !layout->ContainsSegment(shoulder)) return r;
   r.eye=vec(eye);r.shoulder=vec(shoulder);
-  r.hasCollar=layout->ContainsSegment(collar);if(r.hasCollar)r.collar=vec(collar);
+  r.hasCollar=layout->ContainsSegment(collar);r.collar=r.hasCollar ? vec(collar):r.shoulder;
   auto head=bone("Head_1");if(!layout->ContainsSegment(head))head=eye;
   const auto neck=layout->GetOriginalParent(head);
   if(layout->ContainsSegment(neck)){r.neck=vec(neck);const double lever=ArmIK::Length(r.eye-r.neck);r.hasNeck=lever>.02 && lever<.5;}
   const auto hips=bone("Pelvis");r.hasHips=layout->ContainsSegment(hips);if(r.hasHips)r.hips=vec(hips);
   r.hasArm=layout->ContainsSegment(elbow)&&layout->ContainsSegment(wrist);
   if(r.hasArm){r.elbow=vec(elbow);r.wrist=vec(wrist);}
-  r.valid=ArmIK::Length(r.shoulder-r.eye)>.05 && ArmIK::Length(r.shoulder-r.eye)<2.;
+  r.valid=std::isfinite(r.eye.z) && r.eye.z>.5 &&
+      ArmIK::Length(r.shoulder-r.eye)>.05 && ArmIK::Length(r.shoulder-r.eye)<2.;
+  PortLog::Write("[vr] Echoes body reference: valid %d eye %.4f %.4f %.4f shoulder %.4f %.4f %.4f collar %d neck %d hips %d\n",
+      int(r.valid),r.eye.x,r.eye.y,r.eye.z,r.shoulder.x,r.shoulder.y,r.shoulder.z,
+      int(r.hasCollar),int(r.hasNeck),int(r.hasHips));
   return r;
 }
 void TraceVec(port::JsonWriter& j, const char* key, const CVector3f& v) {
