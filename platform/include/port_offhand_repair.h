@@ -9,7 +9,7 @@ struct Result {
 // Topology-only patch: reuse existing rim corners, so skin weights/UVs remain valid.
 // Optional wrist bridges connect existing hand/forearm rim vertices, retaining their skin weights.
 bool PatchElbowBoundaries(const std::vector< uint8_t >& model, Result& out,
-                          bool bridgeWrist = false);
+                          bool bridgeWrist = false, const std::vector<uint8_t>* skin = nullptr);
 // Runtime entry additionally verifies original retail resource fingerprints.
 bool Build(uint32_t id, const std::vector< uint8_t >& model, Result& out);
 bool IsResource(uint32_t id);

@@ -125,7 +125,7 @@ bool Triangulate(const std::vector< Corner >& loop,
 std::mutex mutex;
 std::map< uint32_t, Result > cache;
 } // namespace
-bool PatchElbowBoundaries(const Bytes& model, Result& out, bool bridgeWrist) {
+bool PatchElbowBoundaries(const Bytes& model, Result& out, bool bridgeWrist, const Bytes* skin) {
   out = {};
   try {
     const size_t count = U32(model, 36), materials = U32(model, 40);
@@ -156,6 +156,7 @@ bool PatchElbowBoundaries(const Bytes& model, Result& out, bool bridgeWrist) {
       size_t start = mp + (i ? U32(mat, ends + (i - 1) * 4) : 0);
       descs.push_back(U32(mat, start + 8 + U32(mat, start + 4) * 4));
     }
+    const bool lightGlove = bridgeWrist && Hash(model) == hashes.at(0xbacc46c8);
     std::map< std::pair< Key, Key >, Edge > edges;
     std::vector< std::array< Corner, 3 > > originalTriangles;
     std::vector< size_t > used(ns), starts(ns), strides(ns);
@@ -207,6 +208,14 @@ bool PatchElbowBoundaries(const Bytes& model, Result& out, bool bridgeWrist) {
                   std::llround(pos.z * 100000)};
           corners.push_back({Bytes(data.begin() + at, data.begin() + at + stride), pos, key, surf,
                              uint8_t(op & 7)});
+          // Light Suit glove rim, including normal/UV splits. Bank 1
+          // uses slot 4 for the elbow and slot 3 for the wrist.
+          const bool gloveRim = (v >= 257 && v <= 278) || (v >= 283 && v <= 302) ||
+                                (v >= 311 && v <= 319);
+          if (lightGlove && gloveRim && matrixBytes == 2 &&
+              U16(data,44) == 1 && data[at] == 12 && data[at+1] == 12) {
+            corners.back().bytes[0] = corners.back().bytes[1] = 9;
+          }
           at += stride;
         }
         const auto triangle = [&](size_t a, size_t b, size_t c) {
@@ -275,6 +284,183 @@ bool PatchElbowBoundaries(const Bytes& model, Result& out, bool bridgeWrist) {
     };
     for (auto& tri : originalTriangles)
       emit(tri[0].surface, tri[0], tri[1], tri[2]);
+    // Open only the hidden end caps, then join their actual boundary edges.
+    // Keep all existing vertex positions, skin weights, and fingers unchanged.
+    if (bridgeWrist && skin) {
+      std::vector<int> banks;
+      std::vector<uint32_t> rigidBone;
+      size_t sp = 4;
+      for (size_t i=0; i<U32(*skin,0); ++i) {
+        size_t influences=U32(*skin,sp);
+        rigidBone.push_back(influences==1 ? U32(*skin,sp+4) : ~0u);
+        sp += 4 + influences*8 + 4;
+      }
+      const size_t nb=U32(*skin,sp); sp+=4;
+      for(size_t i=0;i<nb;++i,sp+=2) banks.push_back(int16_t(U16(*skin,sp)));
+      const auto group = [&](const Corner& c) {
+        return banks.at(size_t(U16(sections[si+1+c.surface],44))*10+c.bytes.at(0)/3);
+      };
+      std::map<Key,std::vector<Key>> graph;
+      std::map<Key,Corner> all;
+      for(const auto& t:originalTriangles) for(size_t i=0;i<3;++i) {
+        all.emplace(t[i].key,t[i]);
+        graph[t[i].key].push_back(t[(i+1)%3].key);
+        graph[t[(i+1)%3].key].push_back(t[i].key);
+      }
+      std::set<Key> visited;
+      std::vector<Corner> fore,hand;
+      std::vector<std::array<Corner,3>> backing;
+      for(const auto& [start,c]:all) {
+        if(visited.count(start))continue;
+        std::set<Key> component;
+        std::vector<Key> todo{start};
+        double low=c.p.y,high=low;
+        while(!todo.empty()) {
+          const auto k=todo.back();todo.pop_back();
+          if(!visited.insert(k).second)continue;
+          component.insert(k);low=std::min(low,all.at(k).p.y);high=std::max(high,all.at(k).p.y);
+          for(const auto& next:graph[k])if(!visited.count(next))todo.push_back(next);
+        }
+        const bool isFore=low<0 && high>.25 && high<.31;
+        const bool isHand=low>.25 && high>.4;
+        if(!isFore && !isHand)continue;
+        // Only remove the central disk inside the raised lip. Varia's
+        // glove already has an open socket. Dark has a triangulated cap.
+        const bool dark = Hash(model)==hashes.at(0x078b71cb);
+        if (dark && isHand) {
+          // Dark uses the same skeleton as Varia, but splits some knuckle
+          // rings between adjacent bones. Resolve each corner in its own
+          // matrix bank, including duplicates along material seams.
+          for (auto& tri : originalTriangles) for (auto& v : tri) {
+            if (!component.count(v.key)) continue;
+            const auto bone = rigidBone.at(group(v));
+            auto target = bone;
+            if (bone == 3) target = 4; // glove side of the wrist socket
+            // Match the proximal and middle rings to Varia's assignments.
+            else if (bone == 13 && v.p.y < .425) target = 8;
+            else if (bone == 18 && v.p.y < .45) target = 13;
+            else if (bone == 16 && v.p.y < .43) target = 11;
+            else if (bone == 21 && v.p.y < .46) target = 16;
+            if (target == bone) continue;
+            const size_t base = size_t(U16(sections[si+1+v.surface],44))*10;
+            size_t slot = 0;
+            for (; slot < 10; ++slot) {
+              const int index = banks.at(base+slot);
+              if (index >= 0 && rigidBone.at(index) == target) break;
+            }
+            if (slot == 10) throw std::runtime_error("missing glove bone");
+            v.bytes[0] = v.bytes[1] = uint8_t(slot*3);
+          }
+        }
+        std::vector<std::array<Corner,3>> retained;
+        for(const auto& t:originalTriangles) {
+          const bool cap=component.count(t[0].key) && (isFore ?
+              std::any_of(t.begin(),t.end(),[](const Corner& v){
+                return v.p.y>.26 && v.p.y<.28 && std::abs(v.p.x)<.011 && std::abs(v.p.z)<.003;
+              }) : dark && std::all_of(t.begin(),t.end(),[](const Corner& v){
+                return v.p.y<.2715 && v.p.x>-.031 && v.p.x<.017 && std::abs(v.p.z)<.032;
+              }) && std::any_of(t.begin(),t.end(),[](const Corner& v){
+                return (v.p.x>.014 && v.p.y<.266) || (v.p.x>.006 && v.p.z<-.021 && v.p.y<.265);
+              }));
+          // Keep the recessed cuff disk as a backing behind the sleeve.
+          // It covers the inside when a sharp bend folds the sleeve back.
+          if(cap && isFore)backing.push_back(t);
+          if(cap)++out.removedTriangles;else retained.push_back(t);
+        }
+        originalTriangles=std::move(retained);
+        // Follow the actual mesh boundary, including its inset corners. A
+        // convex hull skips those corners and leaves stretched, open flaps.
+        std::map<std::pair<Key,Key>,Edge> rimEdges;
+        for(const auto& t:originalTriangles)if(component.count(t[0].key))for(size_t i=0;i<3;++i){
+          const auto& a=t[i];const auto& b=t[(i+1)%3];
+          auto& e=rimEdges[std::minmax(a.key,b.key)];
+          if(e.count++==0){e.a=a;e.b=b;}
+        }
+        std::map<Key,std::vector<Key>> rimGraph;
+        std::map<Key,Corner> rimCorners;
+        for(const auto& [key,e]:rimEdges)if(e.count==1 && e.a.p.y>.22 && e.b.p.y>.22){
+          rimGraph[e.a.key].push_back(e.b.key);rimGraph[e.b.key].push_back(e.a.key);
+          rimCorners.emplace(e.a.key,e.a);rimCorners.emplace(e.b.key,e.b);
+        }
+        if(rimGraph.empty())throw std::runtime_error("missing wrist rim");
+        for(const auto& [key,next]:rimGraph)if(next.size()!=2)throw std::runtime_error("open wrist rim");
+        std::vector<Corner> hull;
+        auto current=rimGraph.begin()->first,previous=current;
+        do {
+          hull.push_back(rimCorners.at(current));
+          const auto& next=rimGraph.at(current);
+          const auto following=next[0]==previous?next[1]:next[0];
+          previous=current;current=following;
+          if(hull.size()>rimGraph.size())throw std::runtime_error("wrist rim cycle");
+        }while(current!=hull.front().key);
+        if(hull.size()!=rimGraph.size())throw std::runtime_error("multiple wrist rims");
+        double area=0;
+        for(size_t i=0;i<hull.size();++i){const auto& a=hull[i].p;const auto& b=hull[(i+1)%hull.size()].p;area+=a.x*b.z-a.z*b.x;}
+        if(area<0)std::reverse(hull.begin(),hull.end());
+        (isFore?fore:hand)=std::move(hull);
+      }
+      for(auto& patch:patches)patch.clear();
+      for(const auto& t:backing)emit(t[0].surface,t[0],t[1],t[2]);
+      out.removedTriangles-=backing.size();
+      for(const auto& t:originalTriangles)emit(t[0].surface,t[0],t[1],t[2]);
+      if(fore.size()>=3 && hand.size()>=3) {
+        // Both rings run counterclockwise in X/Z. Match their phase without
+        // changing the native rim positions or the skinning of either side.
+        size_t phase=0;double best=1e30;
+        for(size_t k=0;k<hand.size();++k){double score=0;
+          for(size_t i=0;i<fore.size();++i){const auto& a=fore[i].p;const auto& b=hand[(k+i*hand.size()/fore.size())%hand.size()].p;
+            score+=(a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z);}
+          if(score<best){best=score;phase=k;}
+        }
+        std::rotate(hand.begin(),hand.begin()+phase,hand.end());
+        // The cuff disk has flat end-facing normals. Use the nearest
+        // glove rim normal around the sleeve so its shading runs lengthwise.
+        for(auto& f:fore) {
+          const auto distance=[&](const Corner& h){
+            const double x=f.p.x-h.p.x,z=f.p.z-h.p.z;
+            return x*x+z*z;
+          };
+          const auto h=std::min_element(hand.begin(),hand.end(),[&](const Corner& a,const Corner& b){
+            return distance(a)<distance(b);
+          });
+          f.bytes[4]=h->bytes[4];
+          f.bytes[5]=h->bytes[5];
+        }
+        Corner swatch=hand.front();
+        for(const auto& t:originalTriangles)for(const auto& v:t)
+          if(v.surface==hand.front().surface && v.p.y>.30 && v.p.y<.345 && v.p.z<swatch.p.z)
+            swatch=v;
+        const auto connect=[&](Corner a,Corner b,Corner c){
+          const std::array<int,3> groups{group(a),group(b),group(c)};
+          // The connector belongs to the glove, not the cuff's metal material.
+          const auto material=U32(sections[si+1+hand.front().surface],12);
+          // Sample a single glove texel across the sleeve to avoid stretching
+          // the atlas across the wrist when the hand rolls.
+          const auto& texel=swatch.bytes;
+          for(auto* v : {&a,&b,&c})std::copy(texel.begin()+6,texel.end(),v->bytes.begin()+6);
+
+          for(size_t surf=0;surf<ns;++surf){
+            if(U32(sections[si+1+surf],12)!=material)continue;
+            if(strides[surf]!=a.bytes.size() || a.bytes.size()!=b.bytes.size() || a.bytes.size()!=c.bytes.size())continue;
+            const size_t base=size_t(U16(sections[si+1+surf],44))*10;
+            std::array<size_t,3> slots{};bool found=true;
+            for(size_t v=0;v<3;++v){size_t j=0;while(j<10 && banks.at(base+j)!=groups[v])++j;slots[v]=j;found &= j<10;}
+            if(!found)continue;
+            Corner* vertices[]={&a,&b,&c};
+            for(size_t v=0;v<3;++v){vertices[v]->bytes[0]=vertices[v]->bytes[1]=uint8_t(slots[v]*3);vertices[v]->format=a.format;}
+            emit(surf,a,b,c);++out.triangles;return;
+          }
+          throw std::runtime_error("wrist connector palette");
+        };
+        size_t i=0,j=0;
+        while(i<fore.size() || j<hand.size()) {
+          if(i<fore.size() && (j==hand.size() || double(i+1)/fore.size()<double(j+1)/hand.size())){
+            connect(fore[i%fore.size()],hand[j%hand.size()],fore[(i+1)%fore.size()]);++i;
+          }else{connect(fore[i%fore.size()],hand[j%hand.size()],hand[(j+1)%hand.size()]);++j;}
+        }
+        ++out.wristBridges;
+      }
+    }
     std::vector< std::vector< Corner > > wristRings;
     for (const auto& [start, neighbors] : adjacent) {
       if (seen.count(start))
@@ -419,8 +605,14 @@ const PortCannonRepair::Resource* Find(uint32_t id, const PortCannonRepair::Disc
   if (it == cache.end()) {
     Result result;
     Bytes bytes;
-    if (read(id, bytes))
-      Build(id, bytes, result);
+    if (read(id, bytes)) {
+      Bytes skin;
+      const uint32_t skinId=id==0x463d7a4e ? 0x2d12d598 : id==0x078b71cb ? 0x6ca4de1d : 0;
+      const uint64_t skinHash=id==0x463d7a4e ? UINT64_C(0xaae5d7e7e414b831) : UINT64_C(0x6a9de5b771ebd5b2);
+      if(skinId && Hash(bytes)==hashes.at(id) && read(skinId,skin) && Hash(skin)==skinHash)
+        PatchElbowBoundaries(bytes,result,true,&skin);
+      else Build(id, bytes, result);
+    }
     it = cache.emplace(id, std::move(result)).first;
   }
   return it->second.model.data.empty() ? nullptr : &it->second.model;

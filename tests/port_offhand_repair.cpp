@@ -127,6 +127,24 @@ int main(int argc, char** argv) {
       auto path=std::filesystem::path(argv[1])/name;
       std::ifstream input(path,std::ios::binary);
       Bytes original{std::istreambuf_iterator<char>(input),{}};
+      if(id==0x463d7a4e || id==0x078b71cb) {
+        char skinName[32];std::snprintf(skinName,sizeof(skinName),"%08x.cskr",id==0x463d7a4e?0x2d12d598:0x6ca4de1d);
+        std::ifstream skinFile(std::filesystem::path(argv[1])/skinName,std::ios::binary);
+        Bytes skin{std::istreambuf_iterator<char>(skinFile),{}};
+        Check(PortOffhandRepair::PatchElbowBoundaries(original,out,true,&skin));
+        Check(out.wristBridges==1);
+        std::printf("%08x wrist joined: %zu added triangles\n",id,out.triangles);
+        // Position/normal/UV arrays stay byte-identical, including all fingers.
+        size_t a=(44+Get(original,36)*4+31)&~size_t(31),b=a;
+        for(size_t i=0;i<Get(original,40)+5;++i){size_t n=Get(original,44+i*4);
+          Check(n==Get(out.model.data,44+i*4));
+          Check(Bytes(original.begin()+a,original.begin()+a+n)==Bytes(out.model.data.begin()+b,out.model.data.begin()+b+n));a+=n;b+=n;}
+        std::ofstream joined(path.string()+".joined",std::ios::binary);
+        joined.write(reinterpret_cast<const char*>(out.model.data.data()),out.model.data.size());
+        PortOffhandRepair::Reset();
+        auto resource=PortOffhandRepair::Find(id,[&](uint32_t requested,Bytes& data){data=requested==id?original:skin;return true;});
+        Check(resource && resource->data==out.model.data);
+      }
       bool patched=PortOffhandRepair::Build(id,original,out);
       std::printf("%08x patched %d loops %zu triangles %zu bridges %zu\n",id,patched,out.loops,out.triangles,out.wristBridges);
       std::fflush(stdout);
