@@ -3,6 +3,7 @@
 #include "port_samus_hand.h"
 
 #include <cmath>
+#include <algorithm>
 
 namespace SamusHand {
 namespace {
@@ -114,6 +115,10 @@ Quat FlexJointQuat(const FlexJoint& j, float flex) {
   out.y = static_cast<float>(q.y);
   out.z = static_cast<float>(q.z);
   return out;
+}
+
+float DistalFlex(float middleFlex, bool thumb) {
+  return std::clamp(middleFlex * (thumb ? .6f : .35f), 0.f, 70.f);
 }
 
 float SmoothLevel(float level, bool target, float dt, float seconds) {

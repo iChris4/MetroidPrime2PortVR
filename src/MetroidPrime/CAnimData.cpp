@@ -306,7 +306,13 @@ thread_local const CAnimData* CAnimData::sPortRenderPoseOwner = nullptr;
 thread_local const CPoseAsTransforms_Linear* CAnimData::sPortRenderPoseOverride = nullptr;
 void CAnimData::PortBuildTrackedPose() {
   const CCharLayoutInfo& layout = **mLayoutData;
-  CJointData_LinearStorage joints(layout.GetNumSegments(), CJointData_LinearStorage::kAF_Heap);
+  // Tracked rigs overwrite every joint each tick. Keep their workspace instead of
+  // allocating from the game heap at controller update frequency.
+  if (mJointData.null())
+    mJointData = rstl::auto_ptr<CJointData_LinearStorage>(rs_new CJointData_LinearStorage(
+        layout.GetNumSegments(), CJointData_LinearStorage::kAF_Heap));
+  auto& joints=*mJointData;
+  joints.ResetFlags(); joints.ResetScales();
   joints.SetZeroRotation(); joints.SetReferenceOffsets(layout);
   for (const auto& id : layout.GetBodyPartSegIds()) {
     if (id.val() >= layout.GetNumSegments() || id.val() == 0) continue;

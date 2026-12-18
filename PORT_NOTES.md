@@ -125,3 +125,26 @@ and isolated landing-site runs with all three suits, reach assertions and quick-
 screenshots. Synthetic reach checks keep the tracked wrist within 1 mm. No disc assets
 or smoke screenshots are committed. Real controller/headset use, active grappling and
 Quest execution still require playtesting; no APK was built for this port.
+
+
+### Closed fingers and PC performance follow-up
+
+Echoes' three-joint fingers now split the imported middle bend 65/35 across the
+middle/tip phalanges. The total curl stays unchanged, rather than leaving tips rigid
+or adding a third full bend. Thumb tip motion retains the existing 60% coupling.
+Native cannon-support animation blending still applies to every joint.
+
+Removed an unused per-tick animation evaluation on the visible rig, retained its
+joint workspace, reused the two render poses, and stopped advancing the native
+support animation while the hand is free. The last change resumes immediately for
+grip/attachment or a support blend in progress.
+
+PC measurements: isolated landing-site runs, D3D12 desktop, warm cache, one fixed
+simulation tick per uncapped rendered frame, 1,800 updates. The original offhand-on
+runs took 10.8 s of gameplay versus 10.2 s off (~6% overhead). Optimized runs remained
+within a similar range; these measurements do not establish a significant FPS gain,
+nor measure headset frame pacing. The user's PC VR log reports 3,664 pipelines ready
+at 5.0 s with 13,780 Dawn hits / zero misses, and low GPU-memory use. Shader compilation
+can explain initial startup hitches, but is not evidence for a sustained slowdown.
+A headset before/after frame-time comparison is still required to explain a larger
+reported PC VR regression. No resolution, pacing or visual-quality settings changed.

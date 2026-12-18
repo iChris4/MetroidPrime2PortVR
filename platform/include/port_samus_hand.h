@@ -39,6 +39,9 @@ struct FlexJoint {
 FlexJoint FlexJointSetup(Suit suit, int joint, const JointDeg& deg);
 Quat FlexJointQuat(const FlexJoint& j, float flex);
 
+// Native Echoes fingers have a third phalanx absent from the two-joint pose table.
+float DistalFlex(float middleFlex, bool thumb);
+
 float SmoothLevel(float level, bool target, float dt, float seconds = 0.08f);
 
 }

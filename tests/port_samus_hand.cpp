@@ -1,4 +1,5 @@
 #include "port_samus_hand.h"
+#include <initializer_list>
 #include <cmath>
 #include <cstdlib>
 static void Check(bool ok) { if (!ok) std::abort(); }
@@ -26,5 +27,12 @@ int main() {
     auto b=SamusHand::HandFromInputs(static_cast<SamusHand::Suit>(suit),full);
     for(int j=0;j<SamusHand::kJointCount;++j) Check(std::fabs(a.j[j].flex-b.j[j].flex)<.001f);
   }
+  Check(std::fabs(SamusHand::DistalFlex(80.f,false)-28.f)<.001f);
+  Check(std::fabs(SamusHand::DistalFlex(80.f,true)-48.f)<.001f);
+  for(float bend : {0.f,30.f,50.f,105.f})
+    Check(std::fabs(.65f*bend+SamusHand::DistalFlex(bend,false)-bend)<.001f);
+  Check(SamusHand::DistalFlex(0.f,false)==0.f);
+  Check(SamusHand::DistalFlex(-30.f,false)==0.f);
+  Check(SamusHand::DistalFlex(200.f,false)==70.f);
   Check(SamusHand::SmoothLevel(.4f,true,0.f)==.4f);
 }

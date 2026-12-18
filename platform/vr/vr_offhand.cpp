@@ -61,6 +61,7 @@ constexpr float kUpperArmLengthScale = .85f;
 struct OffhandArm::Impl {
   std::unique_ptr< CModelData > model;
   std::unique_ptr<CModelData> supportModel;
+  std::unique_ptr<CPoseAsTransforms_Linear> presentedCache, visibleCache;
   int supportBeam=-1;
   CannonGrip cannonGrip;
   float supportBlend=0.f;
@@ -394,8 +395,7 @@ void OffhandArm::Update(CStateManager& mgr, float dt) {
     s.poseGeneration=0; s.poseHistoryValid=false;
   }
   CAnimData& data = *s.model->AnimationData();
-  data.SetPoseBuilt(false);
-  data.PreRender();
+  // The complete tracked pose is rebuilt below; do not evaluate an unused native animation.
   auto& pb = data.PoseBuilder();
   const auto& layout = **pb.CharLayoutInfo();
   const CSegId wrist = layout.GetSegIdFromString(rstl::string_l("L_wrist"));
@@ -442,7 +442,14 @@ void OffhandArm::Update(CStateManager& mgr, float dt) {
     }
     s.supportBeam=beam;
   }
-  s.supportModel->AdvanceAnimation(dt,mgr,kInvalidAreaId,true);
+  // The native holding rig is only used during cannon support. Updating it
+  // while the hand is free evaluates a second complete animation for no draw.
+  if (s.supportBlend>.001f || VrPhysicalGripPressed(snapshot,settings.use_right_hand ? 0u:1u)
+#ifdef MP_ENABLE_SMOKE_DRIVER
+      || (syntheticHand && hand.squeeze_value>.5f)
+#endif
+  )
+    s.supportModel->AdvanceAnimation(dt,mgr,kInvalidAreaId,true);
   supportData.PreRender();
   supportData.BuildPose();
   const auto& supportPose=supportData.Pose();
@@ -620,22 +627,28 @@ void OffhandArm::Update(CStateManager& mgr, float dt) {
   }
   static const char* fingers[] = {"thumb", "index", "middle", "ring", "pinky"};
   for (int f = 0; f < 5; ++f) {
-    for (int j = 0; j < 2; ++j) {
+    for (int j = 0; j < 3; ++j) {
       const std::string name = std::string("L_") + fingers[f] + "_" + std::to_string(j + 1);
       const std::string next = std::string("L_") + fingers[f] + "_" + std::to_string(j + 2);
       const auto id = layout.GetSegIdFromString(rstl::string(name.c_str()));
-      const auto tip = layout.GetSegIdFromString(rstl::string(next.c_str()));
+      if (!layout.ContainsSegment(id)) continue;
+      const auto tip = j==2 ? layout.GetOriginalParent(id) : layout.GetSegIdFromString(rstl::string(next.c_str()));
       if (!layout.ContainsSegment(id) || !layout.ContainsSegment(tip))
         continue;
       // The FP arm has a different bind basis and three finger bones. Reconstruct its
       // hinge from its own joints instead of copying the full-body model's axes.
       const CVector3f along =
-          layout.GetReferenceStanceOffset(tip) - layout.GetReferenceStanceOffset(id);
-      const CVector3f hinge = f == 0 && j == 1 && thumbHinge.CanBeNormalized()
+          (layout.GetReferenceStanceOffset(tip) - layout.GetReferenceStanceOffset(id)) * (j==2 ? -1.f:1.f);
+      const CVector3f hinge = f == 0 && j >= 1 && thumbHinge.CanBeNormalized()
                                   ? thumbHinge
                                   : CVector3f::Cross(along, CVector3f(1.f, 0.f, 0.f));
-      const auto& d = degrees.j[f * 2 + j];
-      auto rotation=Curl(hinge,d.flex)*Curl(CVector3f(1.f,0.f,0.f),d.spread);
+      const auto& d = degrees.j[f * 2 + std::min(j,1)];
+      // Split the imported two-joint curl across Echoes' middle and tip bones.
+      // Adding a third full bend over-folds the fingers through the palm.
+      const float flex = j==2 ? SamusHand::DistalFlex(d.flex,f==0)
+          : (j==1 && f!=0 ? .65f*d.flex : d.flex);
+      // Spread belongs to the source knuckles; the fingertip flexes in its own hinge plane.
+      auto rotation=Curl(hinge,flex)*Curl(CVector3f(1.f,0.f,0.f),j==2 ? 0.f:d.spread);
       const auto parent=layout.GetOriginalParent(id);
       if (s.supportBlend>.001f && supportPose.ContainsDataFor(id) && supportPose.ContainsDataFor(parent)) {
         const auto native=CQuaternion::FromMatrix(
@@ -659,32 +672,6 @@ void OffhandArm::Update(CStateManager& mgr, float dt) {
       }
       pb.Insert(id,rotation);
     }
-  }
-  // Retail gloves already weight the tip to L_thumb_3, but the two-joint
-  // reference hand left it rigid. Bend that existing distal joint too; keeping
-  // the original skin weights avoids cracks and does not alter gameplay rigs.
-  if (layout.ContainsSegment(thumbTip) && layout.ContainsSegment(thumbMiddle)) {
-    const float bend = .6f * std::max(0.f, degrees.j[1].flex);
-    auto rotation = Curl(thumbHinge, bend);
-    if (s.supportBlend > .001f && supportPose.ContainsDataFor(thumbTip) &&
-        supportPose.ContainsDataFor(thumbMiddle)) {
-      const auto native = CQuaternion::FromMatrix(
-          supportPose.GetRotation(thumbMiddle).GetTranspose() * supportPose.GetRotation(thumbTip));
-      rotation = CQuaternion::SlerpLocal(rotation, native, s.supportBlend).BuildNormalized();
-    }
-    pb.Insert(thumbTip, rotation);
-#ifdef MP_ENABLE_SMOKE_DRIVER
-    if (syntheticHand) {
-      static int reportedPhase = -1, reportedSuit = -1;
-      const int phase = (mgr.GetUpdateFrameIdx() / 120) % 4;
-      if (phase != reportedPhase || suit != reportedSuit) {
-        PortLog::Write("[vr] thumb distal bend test: suit %d phase %d bone %d bend %.2f degrees\n",
-                       suit, phase, int(thumbTip.val()), bend);
-        reportedPhase = phase;
-        reportedSuit = suit;
-      }
-    }
-#endif
   }
   // Estimate the shoulder from the player's body frame, independently of hand
   // rotation. The hand stays tracked while shoulder/elbow/wrist form a connected chain.
@@ -1157,7 +1144,12 @@ void OffhandArm::Render(const CStateManager& mgr, const CActorLights* lights,
   CGraphics::SetViewPointMatrix(heldView ? *heldView : state->simulationView);
   auto& anim = *state->model->AnimationData();
   const auto& layout = **anim.GetPoseBuilder().CharLayoutInfo();
-  CPoseAsTransforms_Linear presented(static_cast<uchar>(layout.GetBodyPartSegIds().GetCount()));
+  const auto boneCount=layout.GetBodyPartSegIds().GetCount();
+  if (!state->presentedCache || state->presentedCache->GetElements().size()!=boneCount) {
+    state->presentedCache=std::make_unique<CPoseAsTransforms_Linear>(boneCount);
+    state->visibleCache=std::make_unique<CPoseAsTransforms_Linear>(boneCount);
+  }
+  auto& presented=*state->presentedCache;
   for(const auto& bone : layout.GetBodyPartSegIds()) {
     if(bone.val()>=state->presentedBones.size()) continue;
     const auto& history=state->presentedBones[bone.val()];
@@ -1260,7 +1252,7 @@ void OffhandArm::Render(const CStateManager& mgr, const CActorLights* lights,
   // Hide the upper-arm skin independently of how tightly the elbow is bent.
   // Only the skin's global shoulder transform collapses; child transforms,
   // IK, tracking and the persistent pose remain untouched.
-  CPoseAsTransforms_Linear visiblePose(static_cast< uchar >(layout.GetBodyPartSegIds().GetCount()));
+  auto& visiblePose=*state->visibleCache;
   for (const auto& bone : layout.GetBodyPartSegIds()) {
     if (!presented.ContainsDataFor(bone)) continue;
     if (bone == state->shoulderBone)
