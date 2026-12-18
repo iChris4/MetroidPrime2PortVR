@@ -14,6 +14,7 @@ class CMapWorldInfo;
 class CColor;
 class IWorld;
 
+namespace PortMapBatch { class Geometry; }
 class CMapArea {
 public:
   class CMapAreaSurface {
@@ -28,6 +29,9 @@ public:
     CVector3f GetCenterPosition() const { return mCentroid; }
 #ifdef TARGET_PC
     // The surface's primitive list (count, then type, vertex count and 8-bit vertex indices each).
+    bool AppendToBatch(PortMapBatch::Geometry& batch, const CVector3f* verts,
+                       const CTransform4f& areaTransform, const CColor& surfColor,
+                       const CColor& lineColor, float lineWidth) const;
     const int* PortGetSurfaceList() const { return mSurfOffset; }
 #endif
 

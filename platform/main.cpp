@@ -1310,12 +1310,9 @@ int main(int argc, char** argv) {
       // Set below once OpenXR says whether the headset will run.
       .pipelineCacheExtraSeedStereo = false,
   };
-  // GPU room for models' vertex arrays, uploaded once when a model is made instead of copied into
-  // every frame's buffers (CCubeModel::PortSetResident). A model that finds it full is sent each
-  // frame as before. MP2_GX_RESIDENT_MB=<n> (0 = off; up to 2048); MP2_GX_RESIDENT_DL=1 keeps
-  // display lists there too (fewer bytes a frame, but 2-4x the draws: they no longer merge).
-  // Aurora gives two fifths of it to arrays: 6 MiB, where ten Temple Grounds areas peaked at 1.2.
-  const int kResidentMiB = 16;
+  // Like Prime 1, keep staging offsets at zero so Aurora can merge adjacent
+  // draws across all views. Resident arrays remain opt-in for comparisons.
+  const int kResidentMiB = 0;
   config.residentGeometryMiB =
       static_cast< uint32_t >(std::clamp(port::EnvInt("MP2_GX_RESIDENT_MB", kResidentMiB), 0, 2048));
 #if !defined(__ANDROID__)
