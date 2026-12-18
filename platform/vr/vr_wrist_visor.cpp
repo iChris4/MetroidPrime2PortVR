@@ -62,7 +62,14 @@ CTexture& GlyphTexture(int slot) {
     int width=32,height=32;
     CGuiModel::PortIconLayer layer{};
     if (s_widgets[0][0] && s_widgets[0][0]->PortIconLayers(&layer,1)>0 && layer.tex) {
-      width=layer.tex->GetWidth();height=layer.tex->GetHeight();
+      // Echoes packs the visor icons into individual cells of one atlas.
+      float u0=layer.uv[0][0],u1=u0,v0=layer.uv[0][1],v1=v0;
+      for (const auto& uv:layer.uv) {
+        u0=std::min(u0,uv[0]); u1=std::max(u1,uv[0]);
+        v0=std::min(v0,uv[1]); v1=std::max(v1,uv[1]);
+      }
+      width=int(std::lround((u1-u0)*layer.tex->GetWidth()));
+      height=int(std::lround((v1-v0)*layer.tex->GetHeight()));
     }
     width=std::clamp((width+3)&~3,8,128); height=std::clamp((height+3)&~3,8,128);
     auto& texture=s_glyphs[slot-QuickPanel::MapSlot];
@@ -92,21 +99,26 @@ CTexture& GlyphTexture(int slot) {
         }
         const int texel=((y/4)*(width/4)+x/4)*16+(y%4)*4+x%4;
         pixels[texel*2]=static_cast<unsigned char>(coverage*255/16); // IA8: alpha, intensity
-        pixels[texel*2+1]=255;
+        // Match the visor atlas foreground intensity before applying the shared tint.
+        pixels[texel*2+1]=204;
     }
     texture->UnLock();
     PortLog::Write("[quick-panel] %s icon: %dx%d, matching HUD resolution\n",slot==4?"map":"pause",width,height);
     return *texture;
 }
-void DrawButton(const CTransform4f& xf, bool /*hover*/, bool owned, int slot) {
+CColor PanelTint(bool dark, bool frame, bool hover) {
+    const auto base=dark ? (frame ? CColor(.72f,.94f,1.f,1.f) : CColor(.08f,.24f,.39f,1.f))
+                         : CColor(.32f,.72f,1.f,1.f);
+    return hover ? CColor::Lerp(base,CColor::White(),.25f) : base;
+}
+void DrawButton(const CTransform4f& xf, const CColor& tint, bool owned, int slot) {
     CGraphics::SetModelMatrix(xf);
     FlatStates();
     GlyphTexture(slot).Load(GX_TEXMAP0,CTexture::kCM_Clamp);
     CGraphics::SetTevOp(kTS_Stage0,CGraphics::kEnvModulate);
-    const auto tint=gpTweakGuiColors->GetVisorBeamMenuIconUnselectedColor();
     CGraphics::StreamBegin(kP_Triangles);
     // Retail icon foregrounds blend softly into their pale-blue backing.
-    CGraphics::StreamColor(tint.WithAlphaOf(owned?.72f:.22f));
+    CGraphics::StreamColor(tint.WithAlphaOf(owned?1.f:.22f));
     constexpr float vertices[6][4]={{-.022f,-.022f,0.f,1.f},{.022f,-.022f,1.f,1.f},
         {.022f,.022f,1.f,0.f},{-.022f,-.022f,0.f,1.f},{.022f,.022f,1.f,0.f},{-.022f,.022f,0.f,0.f}};
     for (const auto& v:vertices) {
@@ -196,7 +208,7 @@ void VrWristVisorDraw(const CStateManager& mgr) noexcept {
     if (synthetic && mgr.GetPlayer(0) && mgr.GetCameraManager(0)) {
         s_units = GetVrSettings().world_scale;
         s_panel = mgr.GetCameraManager(0)->GetSimulationCameraTransform(mgr, true) *
-            CTransform4f::Translate(0.f,.5f*s_units,-.08f*s_units);
+            CTransform4f::Translate(-.10f*s_units,.5f*s_units,.04f*s_units);
         if (port::EnvFlag("MP_SMOKE_QUICK_PANEL_MOTION")) {
             s_follow={};
             RefreshPanelWorld(mgr);
@@ -207,7 +219,7 @@ void VrWristVisorDraw(const CStateManager& mgr) noexcept {
         }
         s_panelValid = state.wrist_visible = true;
         state.wrist_owned = 15;
-        state.wrist_hover = 4;
+        state.wrist_hover = port::EnvFlag("MP_SMOKE_PANEL_IDLE") ? -1 : 4;
     }
 #endif
     if ((!VrImmersive() && !synthetic) || !s_panelValid || !state.wrist_visible ||
@@ -246,11 +258,27 @@ void VrWristVisorDraw(const CStateManager& mgr) noexcept {
     }
     CGraphics::SetFog(kRFM_None,0.f,1.f,CColor::Black());
     CGraphics::SetCullMode(kCM_None);
+    bool dark=mgr.GetPlayerState()->GetActiveVisor(mgr)==CPlayerState::kPV_Dark;
+#ifdef MP_ENABLE_SMOKE_DRIVER
+    if (synthetic && port::EnvFlag("MP_SMOKE_QUICK_PANEL_DARK")) dark=true;
+#endif
     for (int i=0;i<6;++i) {
         const bool owned = i>=4 || (state.wrist_owned & (1u<<WristVisor::VisorForSlot[i]));
         const auto& center = QuickPanel::Centers[i];
         const auto button = s_panel * CTransform4f::Translate(center[0]*units,0.f,center[2]*units);
         const int visor = i<4 ? WristVisor::VisorForSlot[i] : 0;
+        const float buttonScale=units*(state.wrist_hover==i ? 1.12f:1.f);
+        if (dark && owned) {
+            // Mask bright world details behind the translucent HUD frames.
+            CGraphics::SetModelMatrix(button*CTransform4f::Scale(buttonScale));
+            FlatStates();
+            CGraphics::StreamBegin(kP_Triangles);
+            CGraphics::StreamColor(CColor(.015f,.03f,.07f,.88f));
+            constexpr float r=.026f;
+            constexpr float corners[][2]={{-r,-r},{r,-r},{r,r},{-r,-r},{r,r},{-r,r}};
+            for (const auto& v:corners) CGraphics::StreamVertex(CVector3f(v[0],.002f,v[1]));
+            CGraphics::StreamEnd();
+        }
         // The same unflattened frame and icon models as the old wristband.
         // Map and Pause share its frame, with distinct raised glyphs inside.
         for (int layer=1;layer>=0;--layer) {
@@ -266,12 +294,11 @@ void VrWristVisorDraw(const CStateManager& mgr) noexcept {
                 (state.wrist_hover==i ? 1.12f:1.f);
             // Do not inherit a live HUD widget's selected-visor fade/flash.
             // Every owned action gets the same lit square, including Map/Pause.
-            const auto base=CColor(.32f,.72f,1.f,1.f);
-            const auto tint=state.wrist_hover==i ? CColor::Lerp(base,CColor::White(),.25f) : base;
+            const auto tint=PanelTint(dark,layer==1,state.wrist_hover==i);
             widget->PortDrawWrist(button*CTransform4f::Translate(0.f,layer==0 ? -.002f*units:0.f,0.f)*
                 CTransform4f::Scale(scale)*CTransform4f::Translate(-middle),owned?1.f:.22f,true,&tint);
         }
-        if (i>=4) DrawButton(button*CTransform4f::Scale(units),state.wrist_hover==i,owned,i);
+        if (i>=4) DrawButton(button*CTransform4f::Scale(buttonScale),PanelTint(dark,false,state.wrist_hover==i),owned,i);
     }
     CGraphics::SetModelMatrix(oldModel);
     CGraphics::SetViewPointMatrix(oldView);

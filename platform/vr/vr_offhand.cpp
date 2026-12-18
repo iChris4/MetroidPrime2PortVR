@@ -1138,7 +1138,12 @@ void OffhandArm::Render(const CStateManager& mgr, const CActorLights* lights,
       (state->armLengthScale-state->previousArmLengthScale)*interpolation;
   const auto flags=CModelFlags::Normal();
   const auto drawArm=[&](const CModelFlags& pass) {
-    state->model->Render(mgr,drawTransform,lights,pass);
+    // Echo's black world silhouette pass bypasses the tracked pose and
+    // discards the fade flags. Keep the held arm on its skinned draw path.
+    if (mgr.GetPlayerState(0)->GetActiveVisor(mgr)==CPlayerState::kPV_Echo)
+      state->model->Render(CModelData::kWM_Normal,drawTransform,lights,pass);
+    else
+      state->model->Render(mgr,drawTransform,lights,pass);
   };
   const CTransform4f previousView = CGraphics::GetViewMatrix();
   CGraphics::SetViewPointMatrix(heldView ? *heldView : state->simulationView);
