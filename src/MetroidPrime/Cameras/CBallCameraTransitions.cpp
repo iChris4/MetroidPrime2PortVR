@@ -323,6 +323,13 @@ bool CBallCamera::UpdateTransitionToBallCamera(float dt, CStateManager& mgr) {
   }
 
   SetTransform(ValidateCameraTransform(GetTransform(), oldTransform, dt));
+#ifdef TARGET_PC
+  // Collision can move the pullback sideways. Keep entry yaw instead of
+  // turning toward the automatic look target. Stereo adds live head motion.
+  if (GetControllerNumber() == 0 && PortVr::VrImmersive()) {
+    SetTransform(PortVr::VrBallCameraEntryTransform(GetTransform()));
+  }
+#endif
   SetTranslation(position);
   TeleportCamera(position, mgr);
   mToBallTransition->mPlayerXf = player.GetTransform();
@@ -370,6 +377,13 @@ bool CBallCamera::UpdateTransitionToBallCamera(CStateManager& mgr) {
       SetTransform(CTransform4f::LookAt(position, position + lookDirection, CVector3f::Up()));
     }
   }
+#ifdef TARGET_PC
+  // Collision can move the pullback sideways. Keep entry yaw instead of
+  // turning toward the automatic look target. Stereo adds live head motion.
+  if (GetControllerNumber() == 0 && PortVr::VrImmersive()) {
+    SetTransform(PortVr::VrBallCameraEntryTransform(GetTransform()));
+  }
+#endif
   SetTranslation(position);
   TeleportCamera(position, mgr);
   return false;
