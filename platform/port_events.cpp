@@ -419,6 +419,22 @@ void Hold(u16 buttons, s8 stickX, s8 stickY, s8 substickX, s8 substickY, unsigne
                buttons, stickX, stickY, substickX, substickY, updates, delay);
 }
 
+bool HeldPad(PADStatus& out) {
+  if (!HoldActive()) {
+    return false;
+  }
+  out = PADStatus{};
+  out.err = PAD_ERR_NONE;
+  out.button = sHold.buttons;
+  out.stickX = sHold.stickX;
+  out.stickY = sHold.stickY;
+  out.substickX = sHold.substickX;
+  out.substickY = sHold.substickY;
+  out.triggerLeft = (sHold.buttons & PAD_TRIGGER_L) != 0 ? 255 : 0;
+  out.triggerRight = (sHold.buttons & PAD_TRIGGER_R) != 0 ? 255 : 0;
+  return true;
+}
+
 void Clear() {
   sHold.buttons = 0;
   sHold.stickX = 0;

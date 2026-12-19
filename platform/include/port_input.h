@@ -40,4 +40,10 @@ void Hold(u16 buttons, s8 stickX, s8 stickY, s8 substickX, s8 substickY, unsigne
 // Releases whatever Hold() set on its next game update.
 void Clear();
 
+// What Hold() holds on this update (buttons, sticks, L/R travel as the input script sets them);
+// false when nothing is held. In VR the headset's controllers write pad 0's virtual pad every
+// frame (a Quest on a desk reports its tracked hands as controllers), which would drop the hold:
+// platform/vr/vr_pad.cpp adds this to its own.
+bool HeldPad(PADStatus& out);
+
 } // namespace PortInput

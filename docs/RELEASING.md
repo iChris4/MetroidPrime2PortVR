@@ -94,8 +94,45 @@ epoch (`PortGxLayoutEpoch`): when that or `GXPipelineConfigVersion` changes, aur
 the `port_primedgun_pipeline_seed` test fails. Rebuild it from caches saved by the new build with
 `python tools/primedgun_seed.py build` (its docstring says where to take them from).
 
+Its Quest rows come from `tools/quest_shader_tour.py`, a scripted tour on the Quest 3 of every
+area, enemy kind, cutscene and portal ride, in each suit, with either hand and every beam at a
+door, that records what each step draws. Run it with the APK
+to release installed, the headset on the desk, awake, on its charger, the game closed (the script
+plays on a scratch profile, gives the player's logs back, and puts the proximity sensor and the
+guardian back at the end), then build the seed from the PC cache and the tour's exports:
+
+    python tools/quest_shader_tour.py --disc "Metroid Prime 2 - Echoes (USA).iso" --out build/quest-tour
+    python tools/primedgun_seed.py build <PC user folder>/pipeline_cache.db \
+        build/quest-tour/before/pipeline_cache.db build/quest-tour/after/pipeline_cache.db
+
+Without `--all` it runs only the steps `tools/shader_tour_yield.tsv` keeps (they draw pipelines no
+cheaper step does) and the areas and cutscenes the record does not list: about 40 minutes. After a
+GX layout change (the record's `list` line), or with `--all`, it runs every step (about 6 h) and
+writes the record again: commit it with the seed. `--resume` goes on after a stop and tries a
+failed step once more. `--plan` prints what a run would do without touching the headset.
+
+Kills run only where the disc has enemies (`tools/shader_tour_enemies.py`: per world the areas
+that hold all its creature kinds, 70 areas for 64 kinds, a kind being the object's type and
+model; in 15 of them a script layer is switched on for the kinds a new game never shows, and the
+game starts again after the step), plus the areas where the record says a kill found something:
+84 kill steps, not 279. An enemy waiting for its trigger is woken first; the bosses are left
+asleep. `--everywhere` kills in every area. To measure one kind of step again after a change,
+`--rooms-of` limits it to the areas where the record says such steps ever added pipelines, e.g.
+`--all --only suits --rooms-of suits,lefthand,shots` (40 areas, not 279).
+
+Sizes: GitHub refuses a pushed file over 100 MB and warns over 50 MB. The seed (74.9 MB,
+2026-12-19) is mostly zeros and compresses about a hundredfold (xz: 576 KiB), so near the limit
+it can be committed compressed and unpacked by the build. The packs are release assets, up to
+2 GiB each, published xz-compressed: a pack's rows are zstd-compressed one by one, but the compiled
+binaries share much from one row to the next, which xz -9 finds across the whole file (2026-12-18:
+the dev pack 91 MiB to 39). The launcher unpacks it with XZ for Java (`org.tukaani:xz`, 0BSD, which
+requires no notice) and checks both files' SHA-256. Should one outgrow the limit, it splits by
+world into parts the manifest lists, not by kind of shader: a row is one draw's whole state, so
+lights, effects and areas are not separate rows.
+
 A seed is a list; every device still compiles it, which holds the boot on a "Compiling shaders"
-count at a cold start (skippable with A). A pack is the compiled result, `dawn_cache.db`, recorded
+count at a cold start (skippable with A; a start from cached binaries shows "Loading shaders"
+instead and does not hold). A pack is the compiled result, `dawn_cache.db`, recorded
 on a Quest 3 by the released APK; the Quest launcher downloads it on a headset whose GPU driver
 matches and the game imports it at its next start (`extern/aurora/lib/webgpu/gpu_cache.cpp`,
 `import_pack`). Each release needs its own pack, and a Horizon OS driver update needs another.
@@ -108,12 +145,13 @@ After the APK is built and signed, and before it is announced:
    missing: a pack must hold the list the APK ships.
 2. `python tools/shader_pack.py capture --out packs/`: clears the caches (the player's are backed
    up and put back), starts the game on a scratch profile with default settings, waits for
-   "pipelines ready", exports the cache and writes `packs/echoes-<versionCode>-<gpu>.db` with its
-   `.json` manifest entry and the run's `.log`.
-3. `python tools/shader_pack.py verify packs/echoes-....db --cold`: the pack start must show the
+   "pipelines ready", exports the cache and writes `packs/echoes-<versionCode>-<gpu>.db`, the
+   same compressed (`.db.xz`, the asset players download), its `.json` manifest entry and the
+   run's `.log`.
+3. `python tools/shader_pack.py verify packs/echoes-....db.xz --cold`: the pack start must show the
    import, close to no Dawn misses and a far shorter "pipelines ready".
-4. In `iChris4/PrimedGun-ShaderCache`: create the release `echoes-v<versionName>`, upload the pack
-   as its asset, add the `.json` entry to `manifest.json` on `main`.
+4. In `iChris4/PrimedGun-ShaderCache`: create the release `echoes-v<versionName>`, upload the
+   `.db.xz` as its asset, add the `.json` entry to `manifest.json` on `main`.
 
 `python tools/shader_pack.py restore` puts the player's caches back after a run that stopped half
 way.

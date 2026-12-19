@@ -18,4 +18,7 @@ float Bottom();
 bool HoldTick();
 void HoldSkip();
 bool HoldActive();
+// The startup queue loads binaries the driver built before (the Dawn cache finds its lookups)
+// rather than compiling: the toasts say "Loading shaders". Any thread.
+bool LoadingCached();
 } // namespace PortShaderToast

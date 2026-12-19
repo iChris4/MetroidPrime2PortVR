@@ -33,6 +33,10 @@ void Tick(CStateManager& mgr);
 // skips, pause), so the console keeps answering there. Save states stay on `Tick` only.
 void IdleTick(CStateManager& mgr);
 
+// `cinespeed <n>` (tools/quest_shader_tour.py): cinematics run this many times faster; 0, the
+// default, is off. CMFGame's timer tick scales its step by it while a cinematic camera is current.
+float CinematicPlaySpeed();
+
 // An item the console's give/take take, with its player-facing name: `key` is the console's own
 // spelling (a `kItemNames` entry), `label` what the F1 pickers show.
 struct Item {

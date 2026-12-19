@@ -109,6 +109,11 @@ hp, hp_max, visor, beam, freecam) for scripts.
 - `objs [filter]` — objects of the world: uid, editor id, class, area, position
 - `obj <id>` — one object (an id as `objs` prints it: u046e, or e<editor id>): health, fsm, messages, door beams
 - `send <id> <msg> [from <id>] deliver a script message to an object (name or number), from a sender`
+- `fire <id> <state>` — the object sends that state's connections (name or number), as when it reaches the state itself, active or not: how `tools/quest_shader_tour.py` starts a cutscene
+- `cinespeed [n]` — cinematics play n times faster (1 to 32; 0, the default, is off); the shader tour's
+- `cardserial [0]` — the serial of the memory card this game saves to; `0` forgets it, as the save screen's "continue without saving" does, so save stations skip their save screen (the shader tour)
+- `layers` — the current area's script layers: number, on or off, name (`layer <n>` streams one in)
+- `pipeuse start|take|stop` — a tap on the pipelines draws look up: `take` prints their hashes since the last take, 16 a line as `pipeline_cache.db` has them; the shader tour's measure of a step
 - `covdump` — coverage build: write the gcov counters now (and zero them)
 - `rezbit [start|stop]` — player 0's Rezbit virus state (0 none, 1 infected, 2 recovering, 3 recovered); `start` infects the suit as a Rezbit's virus attack does (L+R+B recovers), `stop` clears it
 - `hurt <id> <amount> [weapon] damage an object as a shot would (weapon 0 = power beam)`

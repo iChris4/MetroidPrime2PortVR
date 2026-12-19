@@ -233,7 +233,8 @@ def parse_mlvl(b):
         a["offs"] = [r.u32() for _ in range(r.u32())]
         a["iname"] = r.cstr()
         areas.append(a)
-    return {"version": ver, "strg": strg, "dark": dark, "areas": areas}
+    # "end": where the area list stops (the map, the music and the layer table follow).
+    return {"version": ver, "strg": strg, "dark": dark, "areas": areas, "end": r.p}
 
 
 # ---------------------------------------------------------------------------- MREA

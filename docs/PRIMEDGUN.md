@@ -1,5 +1,165 @@
 # PrimedGun Echoes: engineering notes
 
+## Targeted kills in the shader tour (2026-12-19)
+
+Prime 1's tour now kills only where the disc has enemies (its PORT_NOTES, 2026-12-19); this
+does the same here. The time saved is small, as the record had kills at 4 minutes in all (an
+area without enemies takes no time); the gain is in the enemies the tour never met.
+
+**Enemy index.** `tools/shader_tour_enemies.py` reads every campaign area's script layers from
+the disc. A creature is an object with a patterned-AI block (property 0xB3774750, which every
+CPatterned loader reads); its kind is the object's type and the block's animation set (ANCS and
+character), so a Dark Pirate counts apart from a Space Pirate. Bosses (Dark Samus, the
+guardians, Chykka, Quadraxis, Emperor Ing and the like) are left out: their fights start them.
+The default layer states come from the layer table after the MLVL's area list
+(`echoes_disc.parse_mlvl` now gives the list's end). 64 kinds, 102 counted per world, in 133
+areas; per world, 70 areas hold them all, 15 of them with a layer switched on for the 18
+kind-world pairs a new game never shows.
+
+**Tour.** Kills run in those 70 areas and in the areas whose recorded kill step killed
+something: 84 steps, not 279 (`--everywhere` keeps every area). A kind is killed once per world,
+as before, but kinds are now the disc's (the object's editor id, which `objs` prints, names it;
+an object the disc does not list, a generated one, counts by its class). A kill step that
+switches a layer on (the console's `layer` only switches layers on) makes the game start again
+for the next step. An enemy listed inactive gets `send` Activate and 30 updates; one that stays
+inactive is left, and the log names both cases; sleeping bosses are not woken. An area may kill
+as many kinds as the cover expects there, at least 4. `--rooms-of`, `--plan` and the record's
+`Steps.finish(planned)` work as in Prime 1 (`--all --only suits --rooms-of suits,lefthand,shots`:
+40 areas). The release tour plans 194 steps, about 33 minutes of steps; `--all` 1703.
+
+**Run.** `--all --only kills` on the Quest 3, seeded with the 12-18 measures: 84 steps in 12
+minutes, none failed, 34 enemies woken and killed. 68 kinds killed (38 classes before), 100 of
+the disc's 102 kind-world pairs: missed are a Dark Trooper of GFMC Compound and a Pirate
+Commando of its dark twin, which the step never found alive. Record: 201 of 1706 steps add
+pipelines, 34 of 313 minutes; kill steps keep 447 rows (629 before: the rows of kill steps no
+longer planned leave the record, though not the list).
+
+**List.** New `assets/primedgun_pipeline_cache.db` from the PC cache and the exports of the
+four tours (12-16 rooms, 12-16b, 12-18, 12-19): 18021 rows (was 17952): mono 6328,
+MultiviewClip 5811, MultiviewFull 71, EyeClipImmediate 5811; 71.4 MiB, every row of the 12-18
+list kept. `ctest -L port`: 71 of 71. The APK with it on the Quest 3: 12210 rows merged, warm
+starts 4089 pipelines ready in 9.0 and 10.2 s (4077 in 10.3 s on 12-18), no Dawn miss.
+
+## Compressed shader packs; the player's run (2026-12-18, evening)
+
+**The player's run.** A short play of the APK above (warm start: 4077 pipelines ready in 10.1 s,
+no hold, 15179 Dawn hits and no miss) drew one pipeline the cache did not hold, and waited 113 ms
+for it once in the whole session.
+
+**Packs are published xz-compressed.** A pack's rows are zstd-compressed one by one
+(`gpu_cache.cpp`), so the file as a whole compresses little with a small window; but the compiled
+binaries share much from one row to the next, and xz -9 (64 MiB dictionary) finds it across the
+whole file: the 2026-12-16 dev pack goes from 91.1 MiB to 39.2 (preset 6, 8 MiB dictionary: 58.9;
+zstd -19: 59.1). Storing the rows raw and compressing the file only gains 5 MiB more and would
+leave the headset's cache uncompressed, so the rows stay as Dawn writes them.
+`tools/shader_pack.py capture` and `pack` write `<pack>.db.xz` beside the database and make it
+the manifest entry's asset: `size` and `sha256` are the download's, and `compression: "xz"`,
+`unpacked_size` and `unpacked_sha256` the database's (`verify` and `info` take either file). The
+launcher (`ShaderPacks.kt`) downloads it beside the import file, unpacks it with XZ for Java
+(`org.tukaani:xz` 1.10, 0BSD, memory limited to 100 MiB: xz -9 needs about 65 MiB) and checks the
+database's size and SHA-256 before the rename; an entry whose compression it does not know is not
+for it, and one without `compression` is still the database itself. Unit tests:
+`ShaderPacksTest` (the entry, unknown compressions, a round trip, a damaged or oversized stream).
+A real xz -9 pack of 38 MiB unpacked through `ShaderPacks.unpackXz` on the PC in 2.9 s. No pack is
+published yet, so no released launcher reads the old form. Prime 1 has the same change.
+
+## Console presses in VR, warm starts, more tour steps (2026-12-18)
+
+From the 2026-12-17 headset test of the APKs with the new lists, the same work as Prime 1's (its
+PORT_NOTES.md, 2026-12-18).
+
+**Console presses never reached the game in VR.** `PortInput::Hold` (the console's `press` and
+`stick`) is written to pad 0's virtual pad by the input script, and `PortVr::VrPadUpdate` writes
+that same virtual pad again from the headset controllers. A Quest on a desk reports hand tracking
+(`/interaction_profiles/khr/simple_controller`) as connected controllers, so every console press
+was replaced: in the tours of 2026-12-16 the ball, bombs, boost, power bomb, shots, charges and
+the pause screen never happened (`beam`, `visor`, warps, `give` and kills are commands and did).
+`PortInput::HeldPad` now gives the hold to the VR pad, which adds it to its own (buttons together,
+a stick the console moves wins, trigger travel the larger). Quest 3: `press x` forms the ball and
+leaves it.
+
+**A warm start says "Loading shaders" and does not hold.** The test's logs showed the hold at
+every start: a warm Quest 3 builds its list of about 3,900 pipelines in about 10 s, from cached
+binaries. `port_shader_hold.h` (Prime 1's file) also reads Dawn's cache lookups
+(`aurora_get_dawn_cache_lookups`, `gpu_cache.cpp`, byte-identical to Prime 1's): a warm start (16
+lookups or more, no more than one miss in 20) holds only past 20 s, and `port_shader_toast.cpp`
+and the headset's toast read "Loading shaders" without the skip line. Quest 3: hold not needed
+(3343 queued), 3955 pipelines ready in 10.7 s, 14774 Dawn hits and no miss; the headset showed
+"LOADING SHADERS 271 / 3821" over the health and safety screen.
+
+**More tour steps** (`tools/quest_shader_tour.py`): `suits:<world>:<area>` (the Dark Suit and the
+Varia Suit in the area, a shot and the ball in each; the tour wears the Light Suit otherwise),
+`lefthand:<world>:<area>` (the three suits with the cannon in the left hand, `settings
+vr_use_right_hand 0`), `shots:<world>:<area>` (every beam, a shot and a charge, then a missile,
+from the cannon and at the area's nearest door with `shoot <door>`: on a desk the untracked hand
+leaves the cannon aiming beside the view, and the test's door hits were new pipelines) and, in the
+first world, `pause:<suit>:<hand>` (six steps). A test of the first area (Temple Grounds' Landing
+Site) on the Quest's cache: 22 new rows in ten steps; the first pause screen drew 15 pipelines
+the boot did not and its left-handed one 10 more, the suits step 38, the left hand 12, the door
+shots 14.
+
+Results (Quest 3, 2026-12-18, `--all --only beams,pause,visit,suits,lefthand,shots`, the
+2026-12-16 measures of the other steps kept in `uses.jsonl`; visits and beams measured again,
+since their presses never happened before): 1131 steps in 3 h 44, one failed: the shots on the
+dark side of Hive Chamber B, where the area's script takes Samus's items (the Ing's theft), so
+`beam dark` found no Dark Beam; `cmds` now gives the kit again on "not owned", but a retry from a
+new game never reached that area ("area slot 27 never came up"), so it stays out. 268 areas had a
+door to shoot, 10 none. The record keeps 236 of 1902 measured steps: 34 of 309 minutes.
+Pipelines no cheaper step draws: kills 629, cutscenes 523, area visits 512 (54 of 279), the suits
+280 (19 areas), the left hand 244 (10), world boots 189, the shots 101 (15), beams 40, rides 22,
+deaths 10, the pause screens 8. As in Prime 1, an area's lights seldom make new pipelines. The
+Quest's own cache went from 12199 to 12348 rows. New `assets/primedgun_pipeline_cache.db` from
+the PC cache and the exports of the three tours: 17952 rows (was 17667): mono 6307,
+MultiviewClip 5787, MultiviewFull 71, EyeClipImmediate 5787; 74.6 MB, under GitHub's 100 MB
+limit for a file (docs/RELEASING.md, Sizes). The APK with it on the Quest 3, warm: 4077 pipelines
+ready in 10.3 s, no hold, no Dawn miss.
+
+## Shader tour: cutscenes, portal rides, measured steps, fast reruns (2026-12-16)
+
+The same work as Prime 1's (its PORT_NOTES.md, 2026-12-16): the shader tour (below, 2026-12-15)
+left the cutscenes out, so a first play still compiled their shaders, and every rerun took the
+whole tour.
+
+**Cutscenes and rides.** `tools/shader_tour_cutscenes.py` reads every area's script from the disc
+(`--disc` or `MP2_DISC`) and lists what starts each cinematic camera (a relay, trigger or timer
+state, a direct camera, or a sequence timer's `play`), with the layers it needs, and each portal
+dock's ride: 429 starts in 163 areas, 54 rides. A cutscene step loads the world again into that
+area (`world <wid> <mrea>`: `warp` to the current area does nothing), streams in the layers it
+needs (`layer`; developers' layers are refused), then fires the start with `cinespeed 4`
+(`CMFGame` scales the tick's dt while a `CCinematicCamera` is current), `skipcine 0` and
+`cardserial 0` (no card: a save station's cutscene skips the save screen, which would stop the
+world). It ends like Prime 1's, or when the world stops and six presses do not start it again. A
+ride step tells the dock to take the player across (`portal fast`) and waits for the other side.
+New console commands: `fire`, `cinespeed`, `layers`, `cardserial`, `pipeuse`; `status --json`
+gives `"cinematic"`.
+
+Traps met on the way, now handled by the script: after the Landing Site's cutscenes the player had
+lost the kit (the next visit failed on "visor 'dark' not owned"): a step after a cutscene gives it
+again. Some cutscenes end on a prompt no button closes, and some (energy controllers', items')
+leave the world where neither a warp nor a world reload lands: the next step waits 60 s, then
+starts a new game in its area. An arrival cutscene that takes no skip plays at `cinespeed 8`
+until it ends. Once Samus has died, the game over stops the world's updates and with them the
+console: the death step measures while she dies.
+
+**Measured steps.** The same tap and record as Prime 1's (`aurora_pipeline_use_tap`, console
+`pipeuse`, `tools/shader_tour_steps.py`, `tools/shader_tour_yield.tsv`, layout 16.3.1): without
+`--all` a tour runs only the steps the record keeps and those it does not list.
+
+Results (Quest 3, 2026-12-16, `--all`): 1056 steps in 3 h 24, 40 failed (most of them the traps
+above, fixed afterwards); `--resume` passed 39. Left out: `12_temple_finalgate_dark`'s cutscene
+`002a0381`, where the console stopped answering twice. One crash, warping out of
+`07_temple_mothlordsanctuary` after its cutscenes were played out of order: SIGSEGV in
+`CGenericFSM2State<CPatterned>::Reset`, from `CStateManager::DispatchScriptMessages` while
+`CGameArea::Invalidate` freed the area's objects; the retry passed. Not seen in play, not
+investigated.
+
+The record keeps 224 of 1060 measured steps: 31 of 157 minutes. Pipelines no cheaper step draws:
+kills 704 (73 of 279), cutscenes 679 (75 of 428), area visits 611 (63 of 279), world boots 181,
+beams 46, rides 39 (4 of 54), deaths 14; the pause screens draw nothing the others do not. The
+Quest's own cache went from 11637 to 12145 rows. New `assets/primedgun_pipeline_cache.db` from the
+PC cache and the exports of both tours: 17667 rows (was 16674): mono 6211, MultiviewClip 5697,
+MultiviewFull 62, EyeClipImmediate 5697; 71.7 MiB (was 67.6).
+
 ## Quest: resident model geometry off on Android (2026-12-16)
 
 A Quest 3 play of c320ca1a0 ran at 13 to 30 FPS of 72 with the GPU busy all the time, where public

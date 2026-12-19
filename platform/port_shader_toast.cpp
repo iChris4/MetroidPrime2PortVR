@@ -53,9 +53,13 @@ bool HoldTick() {
   const double now =
       std::chrono::duration< double >(std::chrono::steady_clock::now().time_since_epoch()).count();
   const State before = sHold.state();
+  uint64_t cacheHits = 0;
+  uint64_t cacheMisses = 0;
+  aurora_get_dawn_cache_lookups(&cacheHits, &cacheMisses);
   // No front-end pause of background builds in this port: nothing holds them back.
   const State state = sHold.Update(now, stats->createdPipelines, stats->queuedPipelines,
-                                   std::exchange(sHoldSkip, false), PortOverlay::WaitForShaders(), false);
+                                   std::exchange(sHoldSkip, false), PortOverlay::WaitForShaders(), false,
+                                   cacheHits, cacheMisses);
   if (state != before) {
     if (state == State::Holding) {
       PortLog::Write("port: shader hold: %u pipelines queued, about %.0f s at the measured rate; the boot waits\n",
@@ -79,6 +83,13 @@ void HoldSkip() {
 }
 
 bool HoldActive() { return sHold.state() == PortShaderHold::State::Holding; }
+
+bool LoadingCached() {
+  uint64_t hits = 0;
+  uint64_t misses = 0;
+  aurora_get_dawn_cache_lookups(&hits, &misses);
+  return PortShaderHold::Decider::IsWarm(hits, misses);
+}
 
 void Draw() {
   const AuroraStats* stats = aurora_get_stats();
@@ -105,7 +116,8 @@ void Draw() {
   const uint32_t done = stats->createdPipelines >= sBase ? stats->createdPipelines - sBase : 0;
   const uint32_t total = done + stats->queuedPipelines;
   char text[64];
-  std::snprintf(text, sizeof(text), "Compiling shaders %u / %u", done, total);
+  // Binaries the driver built before only load (port_shader_hold.h).
+  std::snprintf(text, sizeof(text), "%s shaders %u / %u", LoadingCached() ? "Loading" : "Compiling", done, total);
   if (sText == nullptr) {
     sText = new PortGameUi::Text(PortGameUi::TextSpec{
         .text = text,

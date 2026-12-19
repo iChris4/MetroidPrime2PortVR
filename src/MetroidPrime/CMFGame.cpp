@@ -234,7 +234,18 @@ CIOWin::EMessageReturn CMFGame::OnMessage(const CArchitectureMessage& message,
   case kAM_TimerTick: {
     const bool wasInitialized = mInitialized;
     mInitialized = true;
+#ifdef TARGET_PC
+    // Port: the console's `cinespeed` (the shader tour) plays cinematics faster.
+    float portDt = MakeMsg::GetParmTimerTick(message).GetReal();
+    if (PortConsole::CinematicPlaySpeed() > 0.f && mFlowState == kFS_InGame &&
+        TCastToConstPtr< CCinematicCamera >(
+            *mStateManager->GetCameraManager(0)->GetCurrentCamera(*mStateManager, true))) {
+      portDt *= PortConsole::CinematicPlaySpeed();
+    }
+    const float dt = portDt;
+#else
     const float dt = MakeMsg::GetParmTimerTick(message).GetReal();
+#endif
 #ifdef TARGET_PC
     // The console normally runs inside the state manager's update; this serves it on frames
     // where the flow state skipped that update (portal transition, cinematic skip, pause).

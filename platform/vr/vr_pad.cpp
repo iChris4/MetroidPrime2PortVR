@@ -2,6 +2,7 @@
 
 #include "vr/vr_pad.h"
 
+#include "port_input.h"
 #include "vr/openxr_controller_snapshot.h"
 #include "vr/openxr_integration.h"
 #include "vr/openxr_screen_math.h"
@@ -751,6 +752,19 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         if (bound(settings.custom_visor_down)) pad.button |= PAD_BUTTON_DOWN;
         if (bound(settings.custom_visor_left)) pad.button |= PAD_BUTTON_LEFT;
         if (bound(settings.custom_visor_right)) pad.button |= PAD_BUTTON_RIGHT;
+    }
+    // A console press (MP2_CONSOLE: the shader tour, desk tests) on top of the controllers': the
+    // write below replaces the console's own (a Quest on a desk reports its hands as controllers).
+    PADStatus console;
+    if (PortInput::HeldPad(console)) {
+        pad.button |= console.button;
+        const auto axis = [](s8& mine, s8 theirs) { if (theirs != 0) mine = theirs; };
+        axis(pad.stickX, console.stickX);
+        axis(pad.stickY, console.stickY);
+        axis(pad.substickX, console.substickX);
+        axis(pad.substickY, console.substickY);
+        pad.triggerLeft = std::max(pad.triggerLeft, console.triggerLeft);
+        pad.triggerRight = std::max(pad.triggerRight, console.triggerRight);
     }
     PADSetVirtualExclusive(0, settings.custom_layout_enabled);
     PADSetVirtualStatus(0, &pad);

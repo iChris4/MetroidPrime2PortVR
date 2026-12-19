@@ -624,6 +624,10 @@ void CmdStatusJson(CStateManager& mgr, std::string& out) {
                   VisorName(state->GetActiveVisor(mgr)), static_cast< int >(state->GetCurrentBeam()));
     out += line;
   }
+  if (const CCameraManager* cameras = mgr.GetCameraManager(0)) {
+    std::snprintf(line, sizeof(line), ",\"cinematic\":%s", flag(cameras->IsInCinematicCamera()));
+    out += line;
+  }
   const PortFreeCam::Pose pose = PortFreeCam::GetPose();
   std::snprintf(line, sizeof(line),
                 ",\"freecam\":{\"on\":%s,\"pos\":[%.3f,%.3f,%.3f],\"yaw\":%.2f,\"pitch\":%.2f}}\n",
@@ -4761,6 +4765,134 @@ void CmdBodyState(CStateManager& mgr, const Args& args, std::string& out) {
   out += line;
 }
 
+// fire <id> <state>: the object sends that state's connections, as when it reaches the state itself
+// (a relay's Zero, a trigger's Entered), whether it is active or not. The shader tour starts the
+// cutscenes no sequence timer drives with what their script starts them with.
+void CmdFire(CStateManager& mgr, const Args& args, std::string& out) {
+  if (args.size() != 3) {
+    Usage();
+    return;
+  }
+  const CEntity* target = ResolveObject(mgr, args[1]);
+  if (target == nullptr) {
+    return;
+  }
+  const int state = EnumValue(kStateNames, kStateCount, args[2]);
+  if (state < 0) {
+    Fail("unknown state '" + Str(args[2]) + "'");
+    return;
+  }
+  int count = 0;
+  const rstl::vector< SConnection >& conns = target->GetConnectionList();
+  for (int i = 0; i < conns.size(); ++i) {
+    count += static_cast< int >(conns[i].state) == state ? 1 : 0;
+  }
+  const uint editorId = target->GetEditorId().Value();
+  const TUniqueId uid = target->GetUniqueId();
+  const_cast< CEntity* >(target)->SendScriptMsgs(static_cast< EScriptObjectState >(state), mgr);
+  char line[160];
+  std::snprintf(line, sizeof(line), "fired %s of u%04x %08x: %d connections\n",
+                NameOrHex(kStateNames, kStateCount, static_cast< uint >(state)).c_str(), uid.value,
+                editorId, count);
+  out += line;
+}
+
+float sCinematicPlaySpeed = 0.f;
+
+// cinespeed [n]: cinematics run n times faster (0 = off).
+void CmdCineSpeed(CStateManager&, const Args& args, std::string& out) {
+  if (args.size() > 1) {
+    const float speed = static_cast< float >(std::atof(Str(args[1]).c_str()));
+    sCinematicPlaySpeed = speed >= 1.f && speed <= 32.f ? speed : 0.f;
+  }
+  char line[96];
+  std::snprintf(line, sizeof(line), "cinematic play speed %.1f%s\n",
+                static_cast< double >(sCinematicPlaySpeed), sCinematicPlaySpeed > 0.f ? "" : " (off)");
+  out += line;
+}
+
+// cardserial [0]: the memory card this game saves to, by serial; `cardserial 0` forgets it, as
+// the save screen's "continue without saving" does, so a save station then skips its save screen
+// (CScriptSpecialFunction::AcceptSaveStation). The shader tour plays the stations' cutscenes so:
+// the save screen stops the world, and a console press does not reach it.
+void CmdCardSerial(CStateManager&, const Args& args, std::string& out) {
+  if (args.size() > 2 || (args.size() == 2 && Str(args[1]) != "0")) {
+    Usage();
+    return;
+  }
+  if (args.size() == 2) {
+    gpGameState->SetCardSerial(0);
+  }
+  const unsigned long long serial = gpGameState->GetCardSerial();
+  char line[64];
+  std::snprintf(line, sizeof(line), "card serial %016llx%s\n", serial, serial == 0 ? " (none)" : "");
+  out += line;
+}
+
+// pipeuse start|take|stop: the tap on the pipelines draws look up (aurora_pipeline_use_tap).
+// `take` prints the hashes looked up since the last one, 16 a line as pipeline_cache.db's `hash`
+// column has them, and forgets them: what a step of the shader tour drew with.
+void CmdPipeUse(CStateManager&, const Args& args, std::string& out) {
+  const std::string sub = args.size() > 1 ? Str(args[1]) : std::string("take");
+  if (sub == "start" || sub == "stop") {
+    aurora_pipeline_use_tap(false);
+    aurora_pipeline_use_tap(sub == "start");
+    out += sub == "start" ? "pipeline use tap on\n" : "pipeline use tap off\n";
+    return;
+  }
+  if (sub != "take") {
+    Usage();
+    return;
+  }
+  uint64_t hashes[16];
+  size_t total = 0;
+  char word[24];
+  // Draws go on while this runs: bounded, so a busy frame cannot hold the reply for ever.
+  while (total < 200000) {
+    const size_t count = aurora_pipeline_use_tap_take(hashes, 16);
+    if (count == 0) {
+      break;
+    }
+    for (size_t i = 0; i < count; ++i) {
+      std::snprintf(word, sizeof(word), "%s%016llx", i == 0 ? "" : " ",
+                    static_cast< unsigned long long >(hashes[i]));
+      out += word;
+    }
+    out += "\n";
+    total += count;
+  }
+  std::snprintf(word, sizeof(word), "%u", static_cast< unsigned >(total));
+  out += "pipelines used ";
+  out += word;
+  out += "\n";
+}
+
+// layers: the current area's script layers, by number, with their names and which are on (`layer
+// <n>` streams one in).
+void CmdLayers(CStateManager& mgr, const Args&, std::string& out) {
+  const CWorld* world = mgr.World();
+  if (world == nullptr || mgr.mCurrentWorldLayerState.IsNull()) {
+    Fail("no world");
+    return;
+  }
+  const CWorldLayerState& layers = *mgr.mCurrentWorldLayerState;
+  const TAreaId area = world->GetCurrentAreaId();
+  if (area.Value() < 0 || area.Value() >= static_cast< int >(layers.GetAreaLayers().size())) {
+    Fail("the area is not in the world layer state");
+    return;
+  }
+  const int count = layers.GetLayerCount(area);
+  char line[256];
+  std::snprintf(line, sizeof(line), "area %d layers %d\n", area.Value(), count);
+  out += line;
+  for (int i = 0; i < count; ++i) {
+    std::snprintf(line, sizeof(line), "%d %s %s\n", i,
+                  layers.IsLayerActive(area, TLayerId(i)) ? "on" : "off",
+                  layers.GetLayerName(area, TLayerId(i)).c_str());
+    out += line;
+  }
+}
+
 void CmdSend(CStateManager& mgr, const Args& args, std::string& out) {
   if (args.size() != 3 && !(args.size() == 5 && args[3] == "from")) {
     Usage();
@@ -6036,6 +6168,16 @@ const CommandSpec kCommands[] = {
       "obj <id>                    one object (an id as `objs` prints it: u046e, or e<editor id>): health, fsm, messages, door beams\n"},
     {"send", CmdSend,
       "send <id> <msg> [from <id>] deliver a script message to an object (name or number), from a sender\n"},
+    {"fire", CmdFire,
+      "fire <id> <state>           the object sends that state's connections, as when it reaches it (active or not)\n"},
+    {"cinespeed", CmdCineSpeed,
+      "cinespeed [n]               cinematics run n times faster (0 = off; the shader tour)\n"},
+    {"cardserial", CmdCardSerial,
+      "cardserial [0]              the card this game saves to; 0 forgets it, so save stations skip their screen\n"},
+    {"pipeuse", CmdPipeUse,
+      "pipeuse start|take|stop     tap the pipelines draws look up; take prints their hashes since the last take\n"},
+    {"layers", CmdLayers,
+      "layers                      the current area's script layers: number, on/off, name\n"},
     {"covdump", CmdCovdump,
       "covdump                     coverage build: write the gcov counters now (and zero them)\n"},
     {"rezbit", CmdRezbit,
@@ -6446,5 +6588,7 @@ bool PathSearchForcedFail(const CPathFindSearch* search) {
   const std::vector< const CPathFindSearch* >& searches = FailingSearches();
   return !searches.empty() && std::find(searches.begin(), searches.end(), search) != searches.end();
 }
+
+float CinematicPlaySpeed() { return sCinematicPlaySpeed; }
 
 } // namespace PortConsole

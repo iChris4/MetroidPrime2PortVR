@@ -158,6 +158,7 @@ bool ShaderCompilationProgress(uint32_t& done, uint32_t& total) {
 }
 
 bool ShaderHoldActive() { return PortShaderToast::HoldActive(); }
+bool ShaderLoadingCached() { return PortShaderToast::LoadingCached(); }
 
 void CheatFullHealth() { PortDebug::CheatFullHealth(); }
 void CheatGrantEverything() { PortDebug::CheatGrantEverything(); }
