@@ -19,6 +19,8 @@ The executable embeds it through CMake, on the desktop and in the Android librar
     eye at a time: PC VR, Quest 2 and Pro) and the other way round, and every eye row has its
     mono twin, since the game always looks the mono pipeline up too. MultiviewFull rows stay
     as recorded.
+  - every faded half of an arm (clipPlaneFade) has its hard-clipped half drawn see-through: an
+    arm fading in or out draws that half with its own blended flags.
   - the hash column is not aurora's key. aurora recomputes the key (xxh3 of the config) when
     it merges the seed, so the column only has to be unique: it holds the first 8 bytes of the
     config's blake2b digest, read as a signed little-endian integer.
@@ -81,6 +83,7 @@ ATTRS = SC + 16  # AttrConfig[GX_VA_MAX_ATTR], 8 bytes each, attrType first
 ATTR_SIZE = 8
 VTX_ATTRS = 21  # GX_VA_PNMTXIDX..GX_VA_TEX7, the ones populate_pipeline_config fills
 SHADOW_PASS = GX_CONFIG_SIZE - 4 - 4
+DEPTH_UPDATE = GX_CONFIG_SIZE - 3  # the bools depthCompare, depthUpdate, alphaUpdate, colorUpdate end it
 GX_INDEX8, GX_INDEX16 = 2, 3
 MONO, MULTIVIEW_CLIP, MULTIVIEW_FULL, EYE_CLIP_IMMEDIATE = 0, 1, 2, 3
 MODE_NAMES = ["mono", "MultiviewClip", "MultiviewFull", "EyeClipImmediate"]
@@ -284,6 +287,23 @@ def print_overlap(by_source, excluded):
               f"{len(eye_a & eye_b)} of {len(eye_a)} and {len(eye_b)}")
 
 
+def add_arm_halves(seeds):
+    """Give every faded half of an arm (clipPlaneFade: the cannon's arm, the grapple arm and the
+    offhand since the beta.4 merge) its hard-clipped half drawn see-through: the same config
+    without the fade and with depth writes. An arm draws its hard half with its own flags and its
+    faded half blended; while the arm itself fades in or out, as the grapple arm does when a
+    grapple starts and ends, its own flags blend too, and the hard half is that row (2026-12-19:
+    three of them were the player's one 315 ms stall). Returns the number of rows added."""
+    before = len(seeds)
+    for config, first in list(seeds.items()):
+        if config[LIGHT_BITS] & CLIP_PLANE_FADE:
+            half = bytearray(config)
+            half[LIGHT_BITS] &= ~CLIP_PLANE_FADE & 0xFF
+            half[DEPTH_UPDATE] = 1
+            keep(seeds, bytes(half), first)
+    return len(seeds) - before
+
+
 def add_twins(seeds):
     """Give every eye row its twin for the other kind of device and its mono twin. Returns the
     rows added, by multiview mode."""
@@ -339,6 +359,7 @@ def cmd_build(a):
         by_source[name] = read_source(src, version, epoch, seeds, excluded)
     print(f"{len(seeds)} distinct rows from {len(a.sources)} sources")
     print_overlap(by_source, excluded)
+    print(f"see-through hard halves added for the arms' faded halves: {add_arm_halves(seeds)}")
     # After the merged rows are gone, so a kept eye row gets its mono twin back even when a
     # merged row had the same config.
     added = add_twins(seeds)

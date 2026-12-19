@@ -156,6 +156,7 @@ hp, hp_max, visor, beam, freecam) for scripts.
 - `give <item> [n] | take` — add an item (capacity and amount), or remove capacity (also `take`)
 - `press <a+b+...> [updates]` — hold pad buttons (0 updates: until the next press/stick)
 - `grapple <id> [d]` — wake a grapple point, stand d (8) units from it facing it, hold L
+- `grapple <id> lock` — a few updates later, L still held: lock that point as the lock-on press does (in VR the hands and the head pick grapple points, so with the controllers on a desk the press locks nothing)
 - `lock <id> [d] [updates]` — face an actor d (10) units away from the first side with a clear line, rebuild the candidates, hold L (a real lock-on press)
 - `scan <id> [d] [updates]` — scan an actor: d (40) units away, orbit locked, L held (alone: progress)
 - `stick <x> <y> [updates]` — hold the main stick, -127..127

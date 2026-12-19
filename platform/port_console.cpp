@@ -5401,13 +5401,35 @@ void CmdPress(CStateManager& mgr, const Args& args, std::string& out) {
 // also restores kMT_Orbit), puts the player dist units away with the eye level with the point,
 // facing it (along the point's axis when it is axis-constrained), has the lists rebuilt on the next
 // update and holds L from the update after that (`press` or `stick` ends the hold).
+// grapple <id> lock, a few updates later with L still held: locks the point as the lock-on press
+// does (CPlayer::PortForceOrbit). In VR the hands and the head pick grapple points
+// (vr_look_scan.cpp), so with the controllers on a desk the press can lock nothing; the shader
+// tour's grapple steps send both calls. The lock comes after L is down, because the update that
+// sees L go down would move a fresh lock to the next orbit candidate (as `scan` says).
 void CmdGrapple(CStateManager& mgr, const Args& args, std::string& out) {
   const CEntity* ent = args.size() >= 2 ? ResolveObject(mgr, args[1]) : nullptr;
   const CScriptGrapplePoint* point =
       ent != nullptr ? TCastToConstPtr< CScriptGrapplePoint >(ent) : nullptr;
+  const bool lock = args.size() == 3 && Lower(args[2]) == "lock";
   float dist = 8.f;
-  if (point == nullptr || (args.size() > 2 && (!ParseFloat(args[2], dist) || !(dist > 2.f)))) {
+  if (point == nullptr ||
+      (args.size() > 2 && !lock && (!ParseFloat(args[2], dist) || !(dist > 2.f)))) {
     Usage();
+    return;
+  }
+  if (lock) {
+    CPlayer* player = mgr.GetPlayer(0);
+    if (player == nullptr) {
+      Fail("no player");
+      return;
+    }
+    if (player->GetOrbitTargetId() != point->GetUniqueId()) {
+      player->PortForceOrbit(point->GetUniqueId(), mgr);
+    }
+    char line[128];
+    std::snprintf(line, sizeof(line), "grapple u%04x locked: orbit state %d\n",
+                  point->GetUniqueId().value, static_cast< int >(player->GetOrbitState()));
+    out += line;
     return;
   }
   CPlayer* player = mgr.GetPlayer(0);
@@ -6262,7 +6284,8 @@ const CommandSpec kCommands[] = {
     {"press", CmdPress,
       "press <a+b+...> [updates]   hold pad buttons (0 updates: until the next press/stick)\n"},
     {"grapple", CmdGrapple,
-      "grapple <id> [d]            wake a grapple point, stand d (8) units from it facing it, hold L\n"},
+      "grapple <id> [d]            wake a grapple point, stand d (8) units from it facing it, hold L\n"
+      "grapple <id> lock           then, L still held, lock it as the press does (VR on a desk)\n"},
     {"lock", CmdLock,
       "lock <id> [d] [updates]     face an actor d (10) units away, rebuild the candidates, hold L\n"},
     {"scan", CmdScan,

@@ -95,8 +95,8 @@ the `port_primedgun_pipeline_seed` test fails. Rebuild it from caches saved by t
 `python tools/primedgun_seed.py build` (its docstring says where to take them from).
 
 Its Quest rows come from `tools/quest_shader_tour.py`, a scripted tour on the Quest 3 of every
-area, enemy kind, cutscene and portal ride, in each suit, with either hand and every beam at a
-door, that records what each step draws. Run it with the APK
+area, enemy kind, cutscene and portal ride, in each suit, with either hand, every beam at a
+door and a swing on every grapple point, that records what each step draws. Run it with the APK
 to release installed, the headset on the desk, awake, on its charger, the game closed (the script
 plays on a scratch profile, gives the player's logs back, and puts the proximity sensor and the
 guardian back at the end), then build the seed from the PC cache and the tour's exports:
@@ -106,7 +106,7 @@ guardian back at the end), then build the seed from the PC cache and the tour's 
         build/quest-tour/before/pipeline_cache.db build/quest-tour/after/pipeline_cache.db
 
 Without `--all` it runs only the steps `tools/shader_tour_yield.tsv` keeps (they draw pipelines no
-cheaper step does) and the areas and cutscenes the record does not list: about 40 minutes. After a
+cheaper step does) and the areas and cutscenes the record does not list: about 45 minutes. After a
 GX layout change (the record's `list` line), or with `--all`, it runs every step (about 6 h) and
 writes the record again: commit it with the seed. `--resume` goes on after a stop and tries a
 failed step once more. `--plan` prints what a run would do without touching the headset.
@@ -118,10 +118,17 @@ game starts again after the step), plus the areas where the record says a kill f
 84 kill steps, not 279. An enemy waiting for its trigger is woken first; the bosses are left
 asleep. `--everywhere` kills in every area. To measure one kind of step again after a change,
 `--rooms-of` limits it to the areas where the record says such steps ever added pipelines, e.g.
-`--all --only suits --rooms-of suits,lefthand,shots` (40 areas, not 279).
+`--all --only suits --rooms-of suits,lefthand,shots` (40 areas, not 279). Grapple steps run in
+the 13 areas whose grapple points are on a layer a new game has on; the console's `grapple <id>
+lock` locks each point, since in VR the hands and the head pick grapple points and on a desk they
+point anywhere.
 
-Sizes: GitHub refuses a pushed file over 100 MB and warns over 50 MB. The seed (77.0 MB,
-2026-12-19) is mostly zeros and compresses about a hundredfold (xz: 576 KiB), so near the limit
+The record's cover is computed over the measures in the run's output folder (`uses.jsonl`):
+before a partial run (`--only`), copy the last full tour's `uses.jsonl` into the new folder, or the
+steps of the run take credit for pipelines other steps draw too.
+
+Sizes: GitHub refuses a pushed file over 100 MB and warns over 50 MB. The seed (78.0 MB,
+2026-12-19) is mostly zeros and compresses about a hundredfold (xz: 559 KiB), so near the limit
 it can be committed compressed and unpacked by the build. The packs are release assets, up to
 2 GiB each, published xz-compressed: a pack's rows are zstd-compressed one by one, but the compiled
 binaries share much from one row to the next, which xz -9 finds across the whole file (2026-12-18:

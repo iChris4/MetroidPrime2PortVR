@@ -1,5 +1,41 @@
 # PrimedGun Echoes: engineering notes
 
+## Grapples in the shader tour (2026-12-19, evening)
+
+The player's run with the 18538-row list: 10 pipelines compiled in play, 5 waits for 484 ms in all,
+the worst frame 315 ms in 09_cliff_temple. Six are the grapple arm, which no tour step used: its
+hard-clipped half drawn see-through, as it is while the arm fades in or out at the start and end
+of a grapple (the list had only the faded half, with the clip fade). A probe there drew all six
+in the Light Suit and two in the Varia Suit, the same in every beam. The other four, in
+0n_cliff_hall (a cutscene's variant and a door's debris), no probe drew again; the player's
+export puts them in the list.
+
+**Console.** `grapple <id> lock`, sent a few updates after `grapple <id>` while L is still held:
+locks the point as the lock-on press does (CPlayer::PortForceOrbit). In VR the hands and the head
+pick grapple points, so with the controllers on a desk the press locks nothing.
+
+**Tour.** New `grapple:<world>:<area>` steps in the 13 areas whose grapple points are on a layer a
+new game has on (`shader_tour_enemies.grapple_areas`; two more have them only on layers that are
+off). Each point is swung on in each suit, then in the Light Suit with the dark and echo visors,
+firing a charged and a tapped shot during the swing; the beam only rotates along.
+
+**Seed tool.** Every faded half of an arm (clipPlaneFade) gets its hard-clipped half drawn
+see-through: the same config without the fade and with depth writes, blended by the arm's own
+flags.
+
+**Run.** `--all --only grapple`: 13 steps in 13 minutes, none failed. They drew the player's six
+grapple pipelines. The record's cover is computed over the measures in the run's folder only, and
+the 12-19 runs after the full tour (the merge rerun and the release tour) had each computed theirs
+alone; the record is rebuilt from the four runs' `uses.jsonl` together: 190 of 1720 steps add
+pipelines, 43 of 332 minutes (it said 140 steps before). 11 of the 13 grapple steps stay in the
+cover (13 minutes).
+
+**List.** From the 18538-row list, the player's export and the run's two exports: 18775 rows
+(mono 6577, MultiviewClip 6063, MultiviewFull 72, EyeClipImmediate 6063), 78.0 MB, every old row
+kept, all 10 of the player's in. The see-through rule adds 71 rows; the run adds 132 that the
+player's export does not have. `ctest -L port`: 76 of 76. The APK on the Quest 3: 4505 pipelines
+ready in 11.9 s with 61 Dawn misses (rows this headset had never compiled), then 10.5 s with none.
+
 ## Map steps, the clip fade and the arms after the beta.4 merge (2026-12-19)
 
 Nobbie's beta.4 (merged as d72e3e34a) batches the map's surfaces and outlines (a mapBatch

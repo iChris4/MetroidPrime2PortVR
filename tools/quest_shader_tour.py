@@ -21,6 +21,11 @@ campaign world (a new game, tools/world_areas.py's slots) and runs steps there:
     shots:<world>:<area>     every beam at the area's nearest door (`door` stands facing it), or
                              into the area: shot and charge, a missile (the impacts take the area's
                              lights; Echoes' doors flash on a hit)
+    grapple:<world>:<area>   swing on each grapple point of the area (`grapple <id>`, then
+                             `grapple <id> lock`) in each suit, with a charged and a tapped shot on
+                             the swing, then in the dark and echo visors: the off hand's arm fades
+                             in and out, in hard and faded halves, under the area's lights; only in
+                             the areas with grapple points on the disc (tools/shader_tour_enemies.py)
     cine:<area>:<id>.<state> play a cutscene of the area, at four times its speed: what starts it
                              comes from the disc (tools/shader_tour_cutscenes.py), `fire` sends it
     ride:<area>:<dock>       a portal ride between Aether and Dark Aether
@@ -172,7 +177,18 @@ NOT_WOKEN = {"CDarkSamus", "CDarkSamusBattleStage", "CSandBoss", "CSandworm", "C
              "CIngSpiderballGuardian", "CSplitterMainChassis", "CSplitterCommandModule"}
 WAKE_FRAMES = 30  # updates for a woken enemy to come out
 # The per-area steps (--rooms-of keeps them to the areas the record names).
-ROOM_STEPS = ("visit", "suits", "lefthand", "kills", "shots", "cine", "ride")
+ROOM_STEPS = ("visit", "suits", "lefthand", "kills", "shots", "grapple", "cine", "ride")
+# A grapple step's kits (suit, beam, visor): the arm draws with each suit's model, and with what the
+# visor leaves of the GX state; the beam made no difference in a 2026-12-19 probe (09_cliff_temple:
+# the Light Suit drew the player's six missed arm pipelines in every beam, Varia two), so it only
+# rotates along.
+GRAPPLE_KITS = [("light", "power", "combat"), ("dark", "dark", "combat"), ("varia", "light", "combat"),
+                ("light", "annihilator", "dark"), ("light", "power", "echo")]
+# A swing, as (seconds after the previous line, command) after `grapple <id>`: the lock a few
+# updates on (L is down by then), A held to charge while L stays held, A let go (the charge fires on
+# the swing), a tap, then everything let go and the fall.
+GRAPPLE_SWING = [(0.4, "lock"), (1.2, "press l+a 70"), (1.0, "press l 30"), (0.25, "press l+a 6"),
+                 (2.5, "stick 0 0")]
 
 
 def world_areas(world, disc):
@@ -520,6 +536,34 @@ class Tour:
             self.shoot(f"shoot {door} missile", 40)
         return "door" if door else "no door"
 
+    def grapple(self):
+        """Each grapple point of the player's area swung on in every kit of GRAPPLE_KITS. `grapple
+        <id> lock` locks the point itself: in VR the hands and the head pick grapple points, and on
+        a desk they point anywhere. Returns how many points were grappled."""
+        area = self.status().get("area")
+        ok, listing = self.console.run("objs GrapplePoint")
+        points = []
+        for line in listing.splitlines() if ok and area is not None else []:
+            m = OBJ_RE.match(line.strip())
+            # A neighbouring area's point would take the player out of the area.
+            if m and m.group(2) == "CScriptGrapplePoint" and int(m.group(3)) == area:
+                points.append(f"u{m.group(1)}")
+        if not points:
+            return "no grapple point"
+        self.cmds(["heal", "refill"])
+        try:
+            for suit, beam, visor in GRAPPLE_KITS:
+                self.cmds(SUITS[suit] + [f"beam {beam}", f"visor {visor}"])
+                time.sleep(40 / UPDATES)
+                for point in points:
+                    self.cmds([f"grapple {point}"])
+                    for delay, line in GRAPPLE_SWING:
+                        time.sleep(delay)
+                        self.cmds([f"grapple {point} lock" if line == "lock" else line])
+        finally:
+            self.cmds(SUITS["light"] + ["beam power", "visor combat"])
+        return f"{len(points)} points"
+
     def pause(self, suit, hand):
         """The pause screen in that suit, with the cannon in that hand."""
         self.cmds(SUITS[suit])
@@ -754,6 +798,7 @@ class Tour:
         if self.planned is not None:
             return self.planned
         cines = {} if self.args.no_cutscenes else cutscenes.plan(self.args.disc)
+        grapples = enemies.grapple_areas(self.args.disc)
         # The ending's areas start the credits (tools/sweep_areas.sh), which end the run.
         tables = {world: [a for a in world_areas(world, self.args.disc) if not a[2].lower().startswith("game_end")]
                   for world in campaign()}
@@ -781,6 +826,8 @@ class Tour:
                         if start is None:
                             continue
                     plan.append((f"{what}:{world}:{mrea}", world, name, slot, mrea, what, start))
+                if grapples.get(mrea, {}).get("world") == world:
+                    plan.append((f"grapple:{world}:{mrea}", world, name, slot, mrea, "grapple", None))
                 area = cines.get(mrea)
                 if not area or area["world"] != world:
                     continue
@@ -875,6 +922,8 @@ class Tour:
             self.cmds(SUITS["light"])
         elif what == "shots":
             return self.shots()
+        elif what == "grapple":
+            return self.grapple()
         elif what == "beams":
             self.beams()
         elif what == "pause":
@@ -994,8 +1043,8 @@ def main():
     p.add_argument("--all", action="store_true", help="run and measure every step, whatever the record says")
     p.add_argument("--resume", action="store_true", help="go on with an earlier tour's done.txt")
     p.add_argument("--limit", type=int, help="only the first N steps to run")
-    p.add_argument("--only", help="only steps of these kinds (visit,suits,lefthand,kills,shots,cine,ride,beams,"
-                                  "pause,map,death)")
+    p.add_argument("--only", help="only steps of these kinds (visit,suits,lefthand,kills,shots,grapple,cine,ride,"
+                                  "beams,pause,map,death)")
     p.add_argument("--no-cutscenes", action="store_true", help="leave the cutscenes and portal rides out")
     p.add_argument("--rooms-of", help="only the areas where the record says steps of these kinds added "
                                       "pipelines (e.g. suits,lefthand,shots)")

@@ -17,6 +17,8 @@ a cutscene). Layers the developers left unused are never read (their names say s
     python tools/shader_tour_enemies.py              # a summary and the cover
     python tools/shader_tour_enemies.py --json       # every area's kinds, as the tour reads them
 
+It also lists the areas with grapple points, for the tour's `grapple` steps (grapple_areas).
+
 The disc image is MP2_DISC, or --disc. Nothing from it is written anywhere but ids.
 """
 
@@ -36,6 +38,7 @@ PATTERNED = 0xB3774750  # the patterned-AI block (SLdrPatternedAITypedef)
 ANIMATION = 0xE25FB08C  # its animation set: ANCS id, character, initial animation
 # Boss types: their fights start them, and a boss woken or killed out of its fight runs its death
 # script; the tour leaves them asleep (quest_shader_tour.NOT_WOKEN holds their classes).
+GRAPPLE_POINT = "GRAP"  # CScriptGrapplePoint's object type
 BOSSES = {"DRKS", "DSBS", "SNDB", "WORM", "SBS1", "SBS2", "DGRD", "DGHD", "EMS1", "EM2T", "EMS3", "IBBG",
           "ISJG", "ISBG", "SPLL", "SPLU"}
 DEV_LAYER_WORDS = ("no load", "don't load", "dont load", "not used", "unused", "test", "junk")
@@ -128,6 +131,33 @@ def plan(disc=None):
             if kinds:
                 out[f"{area['mrea']:08x}"] = {"world": wid, "slot": area["index"], "name": area["iname"],
                                               "kinds": kinds, "objects": objects}
+    return out
+
+
+def grapple_areas(disc=None):
+    """{mrea hex: {"world": mlvl hex, "points": n}} for the campaign areas with grapple points on a
+    layer a new game has on (developers' layers left out)."""
+    if disc:
+        os.environ["MP2_DISC"] = disc
+    worlds = world_areas.mlvls()
+    out = {}
+    for wid, _name, _aliases in world_areas.CAMPAIGN:
+        _mlvl_name, pak = worlds[int(wid, 16)]
+        mlvl = pak.get(int(wid, 16))
+        table = layer_table(mlvl)
+        for area in ed.parse_mlvl(mlvl)["areas"]:
+            try:
+                layers = ed.mrea_layers(pak.get(area["mrea"]))
+            except (KeyError, AssertionError, struct.error):
+                continue
+            info = table[area["index"]] if area["index"] < len(table) else []
+            points = 0
+            for li, sec in enumerate(layers):
+                on, name = info[li] if li < len(info) else (True, "")
+                if on and not dev_layer(name):
+                    points += sum(1 for kind_type, _eid, _props in ed.scly_objects(sec) if kind_type == GRAPPLE_POINT)
+            if points:
+                out[f"{area['mrea']:08x}"] = {"world": wid, "points": points}
     return out
 
 
