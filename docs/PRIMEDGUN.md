@@ -1,5 +1,20 @@
 # PrimedGun Echoes: engineering notes
 
+## The player's 2026-12-19 night run (list 18808 rows)
+
+The player's run with the 18775-row list (Sanctuary Temple's dark side after a warp, then a Torvus
+hall): 6 pipelines compiled in play, 2 waits for 122 ms in all, no stall. All six are variants of
+list rows: a beam effect with a 3x4 texgen in place of a 2x4 one, a draw without a texture culled
+the other way, and a draw with another blend factor or without depth writes. The player's export
+puts them in the list: 18808 rows (78.1 MB, xz 564 KiB).
+
+Prime 1's aurora keyed the konst selection of stages that read no KONST input (23 of the 55 retail
+misses of its run that night); Echoes' aurora takes konst selections from uniforms, so Echoes has
+none of those.
+
+Quest 3, the new APK: 4511 pipelines ready in 11.1 s on a warm start, no Dawn miss (11.9 s on the
+first start, none missing either).
+
 ## Grapples in the shader tour (2026-12-19, evening)
 
 The player's run with the 18538-row list: 10 pipelines compiled in play, 5 waits for 484 ms in all,
