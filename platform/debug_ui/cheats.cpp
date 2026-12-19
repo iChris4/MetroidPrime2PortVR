@@ -98,10 +98,19 @@ void DrawItemChecks(CPlayerState& ps, const char* tableId, const SItemCheck* ite
 void CheatFullHealth() { PortCheats::FullHealth(); }
 
 void CheatGrantEverything() { PortCheats::GrantEverything(); }
+int CheatSuitChoice() { const auto* state=PortCheats::PlayerInGame();return state ? int(state->GetCurrentSuitRaw()):0; }
+bool CheatWearSuit(int choice) {
+  auto* state=PortCheats::PlayerInGame();if(!state || choice<0 || choice>2)return false;
+  state->PortEquipSuit(static_cast<CPlayerState::EPlayerSuit>(choice));
+  return true;
+}
 
 // The switches and readouts for working on what mods draw: the Collision view (port_collision_view.h)
 // and the frame statistics. MP1's PBR / room-geometry counters have no counterpart in this port.
 void DrawRendering() {
+  int suit=CheatSuitChoice();
+  static const char* names[]={"Varia","Dark","Light"};
+  if(ImGui::Combo("Equip suit",&suit,names,3))CheatWearSuit(suit);
   static const char* const kCollisionModes[] = {"off", "on top of the world", "only (hide the world)"};
   int collision = int(PortCollisionView::GetMode());
   if (ImGui::Combo("Collision", &collision, kCollisionModes, 3)) {

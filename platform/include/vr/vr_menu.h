@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // PrimedGun's in-headset settings menu, header-only so the tests can check it
 // without a headset or the game. platform/vr/vr_menu.cpp drives it on the game
@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include "port_suit_choices.h"
 #include "vr/openxr_screen_math.h"
 #include "vr/vr_settings.h"
 
@@ -79,6 +80,8 @@ inline constexpr uint32_t kPointerColor = 0xE080D8FFu;
 using Pixels = std::vector<uint32_t>;
 
 inline std::array<uint8_t, 7> Glyph(char ch) {
+    // The bitmap alphabet is uppercase; accept ordinary sentence-case help too.
+    if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
     switch (ch) {
     case 'A': return {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11};
     case 'B': return {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E};
@@ -117,9 +120,9 @@ inline std::array<uint8_t, 7> Glyph(char ch) {
     case '8': return {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E};
     case '9': return {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x01, 0x0E};
     case '.': return {0, 0, 0, 0, 0, 0x0C, 0x0C};
-    case ':': return {0, 0x0C, 0x0C, 0, 0x0C, 0x0C, 0};
     case '-': return {0, 0, 0, 0x1F, 0, 0, 0};
     case '+': return {0, 0x04, 0x04, 0x1F, 0x04, 0x04, 0};
+    case ':': return {0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00};
     case '/': return {0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10};
     default: return {};
     }
@@ -189,7 +192,7 @@ inline constexpr uint32_t kTabCount = 8;
 inline constexpr std::array<const char*, kTabCount> kTabLabels = {
     "LAYOUT", "CONFIG", "CALIBRATION", "CONTROL", "MOVEMENT", "TEXTURES", "STATES", "DEBUG"};
 inline constexpr uint32_t kCalibrationFirstPageItems = 12;
-inline constexpr uint32_t kCalibrationTotalItems = 24;
+inline constexpr uint32_t kCalibrationTotalItems = 34;
 inline constexpr uint32_t kControlFirstPageItems = 8;
 inline constexpr uint32_t kControlTotalItems = 16;
 // The most rows a page of the port's tabs holds, as PrimedGun's longest page.
@@ -253,6 +256,7 @@ enum ResetAction : uint32_t {
     kExitGame = 6,
     kResetPortConfig = 7,
     kGrantEverything = 8,
+    kResetOffhand = 9,
 };
 enum StateAction : uint32_t {
     kNoStateAction = 0,
@@ -297,6 +301,7 @@ struct View {
     bool foveation_live = false; // this session has density maps: a level applies at once
     bool multiview_available = true; // false on a GPU Aurora keeps on a pass per eye (Adreno 6xx)
     bool in_game = false;        // a game is running (the cheats need one)
+    int suit_choice = 0;
     bool invulnerable = false;
     bool streamed_audio = true;
     bool musyx_audio = true;
@@ -325,6 +330,7 @@ struct View {
 class Actions {
 public:
     virtual ~Actions() = default;
+    virtual void CalibrateHeight() {}
     // Writes the settings file now.
     virtual void SaveSettings() = 0;
     // Saves the settings and leaves the game the way closing its window does.
@@ -342,6 +348,7 @@ public:
     // DEBUG: the F1 overlay's cheats, audio and log switches.
     virtual void FullHealth() = 0;
     virtual void GrantEverything() = 0;
+    virtual void SetSuit(int choice) {}
     virtual void SetInvulnerable(bool on) = 0;
     virtual void SetStreamedAudio(bool on) = 0;
     virtual void SetMusyxAudio(bool on) = 0;
@@ -395,12 +402,21 @@ enum class PortItem : uint8_t {
     MessageBoxInView,
     FloatingHud,
     Crosshair,
+    OffhandArm,
+    OffhandX,
+    OffhandY,
+    OffhandZ,
+    OffhandPitch,
+    OffhandYaw,
+    OffhandRoll,
+    OffhandShoulderHeight,
+
     JoyConHandTracking,
     Reset,
 };
 
 struct PortList {
-    std::array<PortItem, 40> items{};
+    std::array<PortItem, 48> items{};
     uint32_t count = 0;
 };
 
@@ -443,7 +459,8 @@ inline PortList PortItems(const View& view) {
     add(PortItem::MessageBoxInView);
     add(PortItem::FloatingHud);
     add(PortItem::Crosshair);
-    add(PortItem::WristVisor);
+    add(PortItem::OffhandArm);
+
     if (view.joycons) {
         add(PortItem::JoyConHandTracking);
     }
@@ -469,8 +486,9 @@ enum class DebugItem : uint8_t {
     GameFrames,    // readout
     Draws,         // readout
     QuickResume,
+    Suit,
 };
-inline constexpr uint32_t kDebugItems = 13;
+inline constexpr uint32_t kDebugItems = 14;
 
 // DEBUG's second page, TELEPORT: the overlay's Teleport block. Its room and
 // world pickers are lists here, on the pages after it, which the last rows
@@ -621,7 +639,7 @@ inline int PerformanceLevelIndex(const std::string& level) {
 // A row's place in its tab's whole list, both pages together (PrimedGun's
 // numbering, which its settings and resets are keyed on).
 inline int CalibrationActualIndex(const State& s, uint32_t local) {
-    return static_cast<int>(s.calibration_page == 0 ? local : kCalibrationFirstPageItems + local);
+    return static_cast<int>(s.calibration_page * kCalibrationFirstPageItems + local + (s.calibration_page == 2 ? 1u : 0u));
 }
 
 inline int ControlActualIndex(const State& s, uint32_t local) {
@@ -631,6 +649,7 @@ inline int ControlActualIndex(const State& s, uint32_t local) {
 inline uint32_t PageCount(uint32_t tab, const View& view) {
     switch (tab) {
     case kCalibrationTab:
+        return (kCalibrationTotalItems + kCalibrationFirstPageItems - 1) / kCalibrationFirstPageItems;
     case kControlTab:
         return 2;
     case kPortConfigTab:
@@ -668,8 +687,7 @@ inline PortItem PortItemAt(const State& s, const View& view, uint32_t local) {
 inline uint32_t ItemCount(const State& s, const View& view) {
     switch (s.tab) {
     case kCalibrationTab:
-        return s.calibration_page == 0 ? kCalibrationFirstPageItems
-                                       : kCalibrationTotalItems - kCalibrationFirstPageItems;
+        return std::min(kCalibrationFirstPageItems, kCalibrationTotalItems - s.calibration_page * kCalibrationFirstPageItems);
     case kControlTab:
         return s.control_page == 0 ? kControlFirstPageItems : kControlTotalItems - kControlFirstPageItems;
     case kMovementTab:
@@ -720,7 +738,7 @@ inline bool RowIsNumeric(const State& s, const View& view, uint32_t index) {
     switch (s.tab) {
     case kCalibrationTab: {
         const int actual = CalibrationActualIndex(s, index);
-        return (actual >= 1 && actual <= 6) || actual == 10 || (actual >= 12 && actual <= 17);
+        return (actual >= 1 && actual <= 6) || actual == 10 || (actual >= 12 && actual <= 17) || (actual >= 26 && actual <= 33);
     }
     case kControlTab: {
         const int actual = ControlActualIndex(s, index);
@@ -739,6 +757,13 @@ inline bool RowIsNumeric(const State& s, const View& view, uint32_t index) {
         case PortItem::ScreenDistance:
         case PortItem::ScreenWidth:
         case PortItem::LeanBack:
+        case PortItem::OffhandX:
+        case PortItem::OffhandY:
+        case PortItem::OffhandZ:
+        case PortItem::OffhandPitch:
+        case PortItem::OffhandYaw:
+        case PortItem::OffhandRoll:
+        case PortItem::OffhandShoulderHeight:
             return true;
         default:
             return false;
@@ -872,7 +897,7 @@ inline Row PortRow(const State& s, const PortVrSettings& v, const View& view, Po
     case PortItem::LookLockNoCameraTurn:
         return {"NO CAMERA TURN ON LOCK", OnOff(v.look_lock_no_camera_turn)};
     case PortItem::WristVisor:
-        return {"OFF-HAND VISOR WRISTBAND", OnOff(v.wrist_visor_enabled)};
+        return {"CANNON VISOR / MAP BUTTONS", OnOff(v.wrist_visor_enabled)};
     case PortItem::BeamWheelHighlight:
         return {"BEAM WHEEL HUD HIGHLIGHT", OnOff(v.beam_wheel_hud_highlight)};
     case PortItem::RoomScale:
@@ -883,6 +908,22 @@ inline Row PortRow(const State& s, const PortVrSettings& v, const View& view, Po
         return {"FLOATING HUD", OnOff(v.floating_hud)};
     case PortItem::Crosshair:
         return {"CROSSHAIR", OnOff(v.crosshair)};
+    case PortItem::OffhandArm:
+        return {"OFF-HAND ARM", OnOff(v.offhand_arm)};
+    case PortItem::OffhandX:
+        return {"OFF-HAND LEFT/RIGHT", Format("%.0f mm", v.offhand_offset_x * 1000.f)};
+    case PortItem::OffhandY:
+        return {"OFF-HAND FORWARD/BACK", Format("%.0f mm", v.offhand_offset_y * 1000.f)};
+    case PortItem::OffhandZ:
+        return {"OFF-HAND UP/DOWN", Format("%.0f mm", v.offhand_offset_z * 1000.f)};
+    case PortItem::OffhandPitch:
+        return {"OFF-HAND PITCH", Format("%.0f deg", v.offhand_pitch)};
+    case PortItem::OffhandYaw:
+        return {"OFF-HAND YAW", Format("%.0f deg", v.offhand_yaw)};
+    case PortItem::OffhandRoll:
+        return {"OFF-HAND ROLL", Format("%.0f deg", v.offhand_roll)};
+    case PortItem::OffhandShoulderHeight:
+        return {"OFF-HAND SHOULDER HEIGHT", Format("%.0f mm", v.offhand_shoulder_up * 1000.f)};
     case PortItem::JoyConHandTracking:
         return {"JOY-CONS AIM WITH THE HANDS", OnOff(v.joycon_hand_tracking)};
     case PortItem::Reset:
@@ -922,6 +963,8 @@ inline Row DebugRow(const State& s, const PortVrSettings& v, const View& view, D
         return {"DRAWS PER FRAME", std::to_string(view.draws)};
     case DebugItem::QuickResume:
         return {"QUICK RESUME", OnOff(view.quick_resume)};
+    case DebugItem::Suit:
+        return {"SUIT - CLICK TO CYCLE",view.in_game ? PortSuitChoices::Names[std::clamp(view.suit_choice,0,2)]:"NO GAME"};
     }
     return {};
 }
@@ -1037,19 +1080,31 @@ inline std::vector<Row> BuildRows(const State& s, const PortVrSettings& v, const
             rows.push_back({"FRUSTUM CULLING", OnOff(v.frustum_culling_enabled)});
             rows.push_back({"CULLING CONE", FloatText(v.frustum_culling_degrees, 0)});
             rows.push_back({"RESET TARGETING", ConfirmText(s, kResetTargeting)});
-        } else {
-            rows.push_back({"POSITION LEFT/RIGHT", FloatText(v.model_offset_x, 3)});
-            rows.push_back({"POSITION FORWARD/BACK", FloatText(v.model_offset_y, 3)});
-            rows.push_back({"POSITION UP/DOWN", FloatText(v.model_offset_z, 3)});
-            rows.push_back({"ROTATION PITCH", FloatText(v.rot_offset_x, 1)});
-            rows.push_back({"ROTATION YAW", FloatText(v.rot_offset_y, 1)});
-            rows.push_back({"ROTATION ROLL", FloatText(v.rot_offset_z, 1)});
+        } else if (s.calibration_page == 1) {
+            rows.push_back({"CANNON LEFT/RIGHT", FloatText(v.model_offset_x, 3)});
+            rows.push_back({"CANNON FORWARD/BACK", FloatText(v.model_offset_y, 3)});
+            rows.push_back({"CANNON UP/DOWN", FloatText(v.model_offset_z, 3)});
+            rows.push_back({"CANNON PITCH", FloatText(v.rot_offset_x, 1)});
+            rows.push_back({"CANNON YAW", FloatText(v.rot_offset_y, 1)});
+            rows.push_back({"CANNON ROLL", FloatText(v.rot_offset_z, 1)});
             rows.push_back({"FLOOR POSITION MARKER", OnOff(v.position_marker_enabled)});
-            rows.push_back({"RESET CALIBRATION", ConfirmText(s, kResetCalibration)});
-            rows.push_back({"DEFAULT ARM PRESET", "APPLY"});
-            rows.push_back({"SAMUS ARM PRESET", "APPLY"});
+            rows.push_back({"TRADITIONAL PRESET", "APPLY"});
+            rows.push_back({"SAMUS CANNON PRESET", "APPLY"});
             rows.push_back({"DETACH VR MENU FROM HAND", OnOff(v.vr_menu_floating)});
             rows.push_back({"DETACH GAME MENU AND MAP", OnOff(v.game_menu_screen_enabled)});
+            rows.push_back({"RESET CANNON CALIBRATION", ConfirmText(s, kResetCalibration)});
+        } else {
+            rows.push_back({"CALIBRATE HEIGHT NOW", "SET"});
+            rows.push_back(PortRow(s, v, view, PortItem::OffhandX));
+            rows.push_back(PortRow(s, v, view, PortItem::OffhandY));
+            rows.push_back(PortRow(s, v, view, PortItem::OffhandZ));
+            rows.push_back(PortRow(s, v, view, PortItem::OffhandPitch));
+            rows.push_back(PortRow(s, v, view, PortItem::OffhandYaw));
+            rows.push_back(PortRow(s, v, view, PortItem::OffhandRoll));
+            rows.push_back(PortRow(s, v, view, PortItem::OffhandShoulderHeight));
+            rows.push_back({"ARM / CANNON SIZE", Format("%.0f%%", v.arm_cannon_scale * 100.f)});
+            rows.push_back({"RESET OFF-HAND CALIBRATION", ConfirmText(s, kResetOffhand)});
+
         }
         break;
     case kControlTab:
@@ -1065,7 +1120,7 @@ inline std::vector<Row> BuildRows(const State& s, const PortVrSettings& v, const
         } else {
             rows.push_back({"INDEX GRIP SOURCE", v.grip_inputs_use_trackpad ? "TRACKPAD" : "GRIP"});
             rows.push_back({"INDEX TOUCHPAD PRESSURE", FloatText(v.trackpad_press_threshold, 2)});
-            rows.push_back({"VISOR GESTURE", OnOff(v.xr_dpad_enabled)});
+            rows.push_back({"NEAR-HEAD VISOR GESTURE", OnOff(v.xr_dpad_enabled)});
             rows.push_back({"INDEX GRIP PRESSURE", FloatText(v.index_grip_press_threshold, 2)});
             rows.push_back({"HEAD RADIUS", FloatText(v.xr_dpad_head_radius, 2)});
             rows.push_back({"HEAD BELOW", FloatText(v.xr_dpad_head_y_below, 2)});
@@ -1123,43 +1178,86 @@ inline std::vector<Row> BuildRows(const State& s, const PortVrSettings& v, const
 
 // --- Drawing ---
 
-inline void DrawLayoutTextPage(Pixels& pixels) {
-    constexpr int width = kWidth;
-    constexpr int height = kMenuHeight;
-    constexpr uint32_t title_color = 0xFFFFE6B8u;
-    constexpr uint32_t body_color = 0xFFD8C0A0u;
-    constexpr uint32_t accent_color = 0xFF40F0E0u;
-    constexpr uint32_t row_color = 0x50201810u;
-    constexpr uint32_t rule_color = 0x80FFB030u;
-
-    constexpr const char* title = "CONTROLLER LAYOUT";
-    DrawString(pixels, width, height, title, (width - TextWidth(title, 3)) / 2, 124, 3, title_color);
-
-    constexpr const char* visor_help = "PLACE OFFHAND NEAR YOUR HEAD AND USE THE CONTROL STICK TO CHANGE VISORS";
-    DrawString(pixels, width, height, visor_help, (width - TextWidth(visor_help, 2)) / 2, 174, 2, accent_color);
-
-    constexpr int left_x = 72;
-    constexpr int right_x = 570;
-    constexpr int heading_y = 220;
-    DrawString(pixels, width, height, "LEFT HAND", left_x, heading_y, 2, title_color);
-    DrawString(pixels, width, height, "RIGHT HAND", right_x, heading_y, 2, title_color);
-    FillRect(pixels, width, height, left_x, heading_y + 24, 360, 3, rule_color);
-    FillRect(pixels, width, height, right_x, heading_y + 24, 360, 3, rule_color);
-
-    constexpr std::array<const char*, 6> left_rows = {
-        "LEFT STICK - MOVE",          "Y BUTTON - START/PAUSE", "X BUTTON - MORPH BALL",
-        "LEFT STICK CLICK - VR SETTINGS", "LEFT GRIP - MAP",    "L TRIGGER - LOCK ON"};
-    constexpr std::array<const char*, 6> right_rows = {
-        "RIGHT STICK - LOOK/JUMP",        "B BUTTON - BEAM SELECT", "A BUTTON - SELECT",
-        "RIGHT STICK CLICK - SET HEIGHT", "RIGHT GRIP - MISSILES", "RIGHT TRIGGER - SHOOT"};
-    for (int i = 0; i < 6; ++i) {
-        const int y = 262 + i * 34;
-        FillRect(pixels, width, height, left_x - 14, y - 8, 398, 26, row_color);
-        FillRect(pixels, width, height, right_x - 14, y - 8, 398, 26, row_color);
-        FillRect(pixels, width, height, left_x - 14, y - 8, 5, 26, rule_color);
-        FillRect(pixels, width, height, right_x - 14, y - 8, 5, 26, rule_color);
-        DrawString(pixels, width, height, left_rows[static_cast<size_t>(i)], left_x, y, 2, body_color);
-        DrawString(pixels, width, height, right_rows[static_cast<size_t>(i)], right_x, y, 2, body_color);
+// Physical inputs are already stored per hand; custom bindings must never be
+// mirrored again when the cannon's handedness changes.
+inline std::string LayoutInput(int binding, int profile = 5) {
+    if (binding < 1 || binding > 36) return "UNASSIGNED";
+    if (binding > 32) return binding == 33 ? "R X" : binding == 34 ? "R Y" :
+                            binding == 35 ? "L EXTRA 3" : "L EXTRA 4";
+    const bool left = binding <= 16;
+    const int part = (binding - 1) % 16;
+    const char* names[] = {"PRIMARY", "SECONDARY", "TRIGGER", "GRIP", "STICK CLICK", "MENU",
+        "TOUCHPAD", "STICK UP", "STICK DOWN", "STICK LEFT", "STICK RIGHT",
+        "D-PAD UP", "D-PAD DOWN", "D-PAD LEFT", "D-PAD RIGHT", "SHOULDER"};
+    std::string name = names[part];
+    if (part < 2) {
+        if (profile == 0) name = part == 0 ? (left ? "X" : "A") : (left ? "Y" : "B");
+        else if (profile == 1) name = part == 0 ? "A" : "B";
+        else if (profile == 3) name = part == 0 ? (left ? "SQUARE" : "CROSS") : (left ? "TRIANGLE" : "CIRCLE");
+        else if (profile == 4 && left) name = part == 0 ? "D-PAD DOWN" : "D-PAD UP";
+    }
+    if (profile == 2 && part == 4) name = "TRACKPAD CLICK";
+    return std::string(left ? "L " : "R ") + name;
+}
+inline std::array<std::string,16> LayoutLines(const PortVrSettings& v) {
+    const bool custom = v.custom_layout_enabled;
+    const int weapon = v.use_right_hand ? 16 : 0, off = v.use_right_hand ? 0 : 16;
+    const int profile = custom ? v.custom_label_profile : 5;
+    const auto input = [&](int binding) { return LayoutInput(binding,profile); };
+    const auto mapped = [&](int configured,int standard) { return input(custom ? configured : standard); };
+    const bool moveRight = custom ? v.custom_move_hand == 1 : v.directional_movement_use_right_stick;
+    const bool lookRight = custom ? v.custom_look_hand == 1 : !v.directional_movement_use_right_stick;
+    std::string jump = custom ? input(v.custom_jump) : input((lookRight ? 16 : 0)+8);
+    if (custom && v.custom_jump_extra) jump += "/" + input(v.custom_jump_extra);
+    if (!custom && v.combat_jump_use_primary_button) jump += "/" + input(weapon+1);
+    std::string menu = mapped(v.custom_menu,5);
+    if (custom ? v.custom_menu_long_press : v.vr_menu_hold_left_stick)
+        menu += Format(" HOLD %.2fS",custom ? v.custom_menu_hold_seconds : float(kLongPressSeconds));
+    if (!custom && v.vr_menu_requires_head_zone) menu += " NEAR HEAD";
+    return {std::string("MOVE: ")+(moveRight ? "R STICK" : "L STICK"),
+        "JUMP: "+jump, "MORPH: "+mapped(v.custom_morph,off+1),
+        "PAUSE: "+mapped(v.custom_pause,off+2), "VR MENU: "+menu,
+        "HOLD CANNON: "+input(off+4), "LOCK/GRAPPLE: "+mapped(v.custom_lock,off+3),
+        "MAP: "+mapped(v.custom_map,0),
+        std::string("LOOK/TURN: ")+(lookRight ? "R STICK" : "L STICK"),
+        "BEAM SELECT: "+mapped(v.custom_beam,weapon+2),
+        "SHOOT: "+mapped(v.custom_shoot,weapon+3),
+        "MISSILES: "+mapped(v.custom_missile,v.grip_inputs_enabled ? weapon+4 : 0),
+        "SELECT: "+mapped(v.custom_confirm,17), "BACK: "+mapped(v.custom_back,18),
+        "PANEL/HEIGHT: "+mapped(v.custom_height,21), "LIGHT/DARK MAP: "+mapped(v.custom_map_swap,1)};
+}
+inline std::array<std::string,3> LayoutHelp(const PortVrSettings& v) {
+    auto panel = LayoutInput(v.custom_layout_enabled ? v.custom_height : 21,
+                                  v.custom_layout_enabled ? v.custom_label_profile : 5);
+    if ((v.custom_layout_enabled ? v.custom_height : 21) == 0)
+        return {"PANEL/HEIGHT: UNASSIGNED - ASSIGN IN CUSTOM CONTROLS",
+                "GRAPPLE: AIM OFFHAND AT A GRAPPLE POINT AND HOLD LOCK-ON.",
+                ""};
+    if (panel.size() >= 6 && panel.compare(panel.size()-6,6," CLICK")==0)
+        panel.resize(panel.size()-6);
+    return {"CLICK "+panel+" FOR VISORS/MAP - HOLD TO RESET HEIGHT",
+            "GRAPPLE: AIM OFFHAND AT A GRAPPLE POINT AND HOLD LOCK-ON.",
+            ""};
+}
+inline void DrawLayoutTextPage(Pixels& pixels, const PortVrSettings& v) {
+    constexpr int width=kWidth, height=kMenuHeight;
+    constexpr uint32_t title_color=0xFFFFE6B8u,body_color=0xFFD8C0A0u,accent_color=0xFF40F0E0u;
+    const char* title=v.custom_layout_enabled ? "YOUR CUSTOM CONTROLS" : "YOUR CURRENT CONTROLS";
+    DrawString(pixels,width,height,title,(width-TextWidth(title,3))/2,124,3,title_color);
+    const auto help=LayoutHelp(v);
+    for (int i=0;i<3;++i) {
+        const int y=i==0 ? 174 : i==1 ? 466 : 486;
+        const int scale=TextWidth(help[i].c_str(),2)<=width-32 ? 2 : 1;
+        DrawString(pixels,width,height,help[i].c_str(),(width-TextWidth(help[i].c_str(),scale))/2,y,scale,
+                   i==2 ? body_color : accent_color);
+    }
+    const auto lines=LayoutLines(v);
+    for(int i=0;i<16;++i) {
+        const int x=i<8 ? 72 : 570,y=220+(i%8)*29;
+        FillRect(pixels,width,height,x-14,y-5,398,24,0x50201810u);
+        FillRect(pixels,width,height,x-14,y-5,5,24,0x80FFB030u);
+        const int scale=TextWidth(lines[i].c_str(),2)<=380 ? 2 : 1;
+        DrawString(pixels,width,height,lines[i].c_str(),x,y,scale,body_color);
     }
 }
 
@@ -1221,7 +1319,7 @@ inline Pixels BuildPixels(const State& s, const PortVrSettings& v, const View& v
     }
 
     if (s.tab == kLayoutTab) {
-        DrawLayoutTextPage(pixels);
+        DrawLayoutTextPage(pixels, v);
     } else {
         draw_button("SAVE SETTINGS", 52, 108, 220);
         draw_button(s.reset_confirm == kResetAll ? "ARE YOU SURE?" : "RESET ALL", 300, 108, 220);
@@ -1284,6 +1382,10 @@ inline std::string ViewKey(const State& s, const PortVrSettings& v, const View& 
     key += FpsText(view);
     if (s.tab == kDebugTab) {
         key += DebugHeadline(view, DebugPageAt(view, Page(s, view)));
+    }
+    if (s.tab == kLayoutTab) {
+        for (const auto& line : LayoutLines(v)) { key += '|'; key += line; }
+        for (const auto& line : LayoutHelp(v)) { key += '|'; key += line; }
     }
     if (s.tab != kLayoutTab) {
         key += '|';
@@ -1373,10 +1475,13 @@ inline bool ConfirmReset(State& s, uint32_t action, double now) {
 }
 
 inline uint32_t ResetActionForSelection(const State& s, const View& view) {
+    if (s.tab == kCalibrationTab && CalibrationActualIndex(s, s.selected) == 34) {
+        return kResetOffhand;
+    }
     if (s.tab == kCalibrationTab && CalibrationActualIndex(s, s.selected) == 11) {
         return kResetTargeting;
     }
-    if (s.tab == kCalibrationTab && CalibrationActualIndex(s, s.selected) == 19) {
+    if (s.tab == kCalibrationTab && CalibrationActualIndex(s, s.selected) == 23) {
         return kResetCalibration;
     }
     if (s.tab == kControlTab && ControlActualIndex(s, s.selected) == 15) {
@@ -1451,7 +1556,7 @@ inline void ResetController(PortVrSettings& v) {
     v.game_menu_screen_enabled = false;
     v.message_box_immersive = true;
     v.floating_hud = false;
-    v.xr_dpad_enabled = true;
+    v.xr_dpad_enabled = PortVrSettings{}.xr_dpad_enabled;
     v.xr_dpad_head_radius = 0.28f;
     v.xr_dpad_head_y_below = 0.02f;
     v.xr_dpad_deadzone = 0.45f;
@@ -1480,6 +1585,7 @@ inline void ResetAll(PortVrSettings& v) {
     v.offset_x = d.offset_x;
     v.offset_y = d.offset_y;
     v.offset_z = d.offset_z;
+    v.arm_cannon_scale = d.arm_cannon_scale;
     v.model_offset_x = d.model_offset_x;
     v.model_offset_y = d.model_offset_y;
     v.model_offset_z = d.model_offset_z;
@@ -1510,6 +1616,15 @@ inline void ResetAll(PortVrSettings& v) {
     v.message_box_immersive = d.message_box_immersive;
     v.floating_hud = d.floating_hud;
     v.crosshair = d.crosshair;
+    v.offhand_arm = d.offhand_arm;
+    v.offhand_offset_x = d.offhand_offset_x;
+    v.offhand_offset_y = d.offhand_offset_y;
+    v.offhand_offset_z = d.offhand_offset_z;
+    v.offhand_pitch = d.offhand_pitch;
+    v.offhand_yaw = d.offhand_yaw;
+    v.offhand_roll = d.offhand_roll;
+    v.offhand_shoulder_up = d.offhand_shoulder_up;
+
     v.frustum_culling_enabled = d.frustum_culling_enabled;
     v.frustum_culling_degrees = d.frustum_culling_degrees;
     v.metroid_hud_distance = d.metroid_hud_distance;
@@ -1569,6 +1684,15 @@ inline void ResetPortConfig(PortVrSettings& v) {
     v.message_box_immersive = d.message_box_immersive;
     v.floating_hud = d.floating_hud;
     v.crosshair = d.crosshair;
+    v.offhand_arm = d.offhand_arm;
+    v.offhand_offset_x = d.offhand_offset_x;
+    v.offhand_offset_y = d.offhand_offset_y;
+    v.offhand_offset_z = d.offhand_offset_z;
+    v.offhand_pitch = d.offhand_pitch;
+    v.offhand_yaw = d.offhand_yaw;
+    v.offhand_roll = d.offhand_roll;
+    v.offhand_shoulder_up = d.offhand_shoulder_up;
+
     v.joycon_hand_tracking = d.joycon_hand_tracking;
 }
 
@@ -1656,6 +1780,30 @@ inline void Adjust(State& s, PortVrSettings& v, const View& view, int direction)
         case 17:
             step(v.rot_offset_z, 1.0f, -180.0f, 180.0f);
             break;
+        case 26:
+            step(v.offhand_offset_x, 0.001f, -1.0f, 1.0f);
+            break;
+        case 27:
+            step(v.offhand_offset_y, 0.001f, -1.0f, 1.0f);
+            break;
+        case 28:
+            step(v.offhand_offset_z, 0.001f, -1.0f, 1.0f);
+            break;
+        case 29:
+            step(v.offhand_pitch, 1.000f, -180.0f, 180.0f);
+            break;
+        case 30:
+            step(v.offhand_yaw, 1.000f, -180.0f, 180.0f);
+            break;
+        case 31:
+            step(v.offhand_roll, 1.000f, -180.0f, 180.0f);
+            break;
+        case 32:
+            step(v.offhand_shoulder_up, .001f, -.5f, .2f);
+            break;
+        case 33:
+            step(v.arm_cannon_scale, .01f, .6f, 1.2f);
+            break;
         default:
             break;
         }
@@ -1726,6 +1874,27 @@ inline void Adjust(State& s, PortVrSettings& v, const View& view, int direction)
         case PortItem::LeanBack:
             step(v.lean_back_degrees, 1.0f, -kVrLeanBackDegreesLimit, kVrLeanBackDegreesLimit);
             break;
+        case PortItem::OffhandX:
+            step(v.offhand_offset_x, 0.001f, -1.0f, 1.0f);
+            break;
+        case PortItem::OffhandY:
+            step(v.offhand_offset_y, 0.001f, -1.0f, 1.0f);
+            break;
+        case PortItem::OffhandZ:
+            step(v.offhand_offset_z, 0.001f, -1.0f, 1.0f);
+            break;
+        case PortItem::OffhandPitch:
+            step(v.offhand_pitch, 1.000f, -180.0f, 180.0f);
+            break;
+        case PortItem::OffhandYaw:
+            step(v.offhand_yaw, 1.000f, -180.0f, 180.0f);
+            break;
+        case PortItem::OffhandRoll:
+            step(v.offhand_roll, 1.000f, -180.0f, 180.0f);
+            break;
+        case PortItem::OffhandShoulderHeight:
+            step(v.offhand_shoulder_up, .001f, -.5f, .2f);
+            break;
         default:
             StepPortChoice(v, item, direction < 0 ? -1 : 1, false);
             break;
@@ -1770,20 +1939,23 @@ inline void Activate(State& s, PortVrSettings& v, const View& view, double now, 
         case 18:
             v.position_marker_enabled = !v.position_marker_enabled;
             break;
-        case 19:
+        case 23:
             if (ConfirmReset(s, reset_action, now)) {
+                v.arm_cannon_scale = PortVrSettings{}.arm_cannon_scale;
                 v.model_offset_x = v.model_offset_z = 0.0f;
                 v.model_offset_y = PortVrSettings{}.model_offset_y;
-                v.rot_offset_x = v.rot_offset_y = v.rot_offset_z = 0.0f;
+                v.rot_offset_x = PortVrSettings{}.rot_offset_x;
+                v.rot_offset_y = PortVrSettings{}.rot_offset_y;
+                v.rot_offset_z = PortVrSettings{}.rot_offset_z;
             }
             break;
-        case 20: // DEFAULT ARM PRESET
+        case 19: // TRADITIONAL PRESET
             v.offset_x = v.offset_y = v.offset_z = 0.0f;
             v.model_offset_x = v.model_offset_z = 0.0f;
-            v.model_offset_y = PortVrSettings{}.model_offset_y;
+            v.model_offset_y = -.150f;
             v.rot_offset_x = v.rot_offset_y = v.rot_offset_z = 0.0f;
             break;
-        case 21: // SAMUS ARM PRESET
+        case 20: // SAMUS ARM PRESET
             v.offset_x = v.offset_y = v.offset_z = 0.0f;
             v.model_offset_x = 0.0f;
             v.model_offset_y = -0.300f;
@@ -1792,10 +1964,25 @@ inline void Activate(State& s, PortVrSettings& v, const View& view, double now, 
             v.rot_offset_y = 20.0f;
             v.rot_offset_z = -90.0f;
             break;
-        case 22:
+        case 21:
             v.vr_menu_floating = !v.vr_menu_floating;
             break;
-        case 23:
+        case 34:
+            if (ConfirmReset(s, reset_action, now)) {
+                const PortVrSettings defaults{};
+                v.offhand_offset_x = defaults.offhand_offset_x;
+                v.offhand_offset_y = defaults.offhand_offset_y;
+                v.offhand_offset_z = defaults.offhand_offset_z;
+                v.offhand_pitch = defaults.offhand_pitch;
+                v.offhand_yaw = defaults.offhand_yaw;
+                v.offhand_roll = defaults.offhand_roll;
+                v.offhand_shoulder_up = defaults.offhand_shoulder_up;
+            }
+            break;
+        case 25:
+            actions.CalibrateHeight();
+            break;
+        case 22:
             v.game_menu_screen_enabled = !v.game_menu_screen_enabled;
             break;
         default:
@@ -1976,6 +2163,9 @@ inline void Activate(State& s, PortVrSettings& v, const View& view, double now, 
         case PortItem::Crosshair:
             v.crosshair = !v.crosshair;
             break;
+        case PortItem::OffhandArm:
+            v.offhand_arm = !v.offhand_arm;
+            break;
         case PortItem::JoyConHandTracking:
             v.joycon_hand_tracking = !v.joycon_hand_tracking;
             break;
@@ -2072,6 +2262,9 @@ inline void Activate(State& s, PortVrSettings& v, const View& view, double now, 
             break;
         case DebugItem::QuickResume:
             actions.SetQuickResume(!view.quick_resume);
+            break;
+        case DebugItem::Suit:
+            if (view.in_game) actions.SetSuit((std::clamp(view.suit_choice,0,2)+1)%3);
             break;
         default:
             break; // readouts

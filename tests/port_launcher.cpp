@@ -284,6 +284,16 @@ void TestDefaultsMatchGame() {
       {"vr_rot_offset_x", FormatFloat(s.rot_offset_x)},
       {"vr_rot_offset_y", FormatFloat(s.rot_offset_y)},
       {"vr_rot_offset_z", FormatFloat(s.rot_offset_z)},
+      {"vr_offhand_offset_x", FormatFloat(s.offhand_offset_x)},
+      {"vr_offhand_offset_y", FormatFloat(s.offhand_offset_y)},
+      {"vr_offhand_offset_z", FormatFloat(s.offhand_offset_z)},
+      {"vr_offhand_pitch", FormatFloat(s.offhand_pitch)},
+      {"vr_offhand_yaw", FormatFloat(s.offhand_yaw)},
+      {"vr_offhand_roll", FormatFloat(s.offhand_roll)},
+      {"vr_offhand_shoulder_up", FormatFloat(s.offhand_shoulder_up)},
+      {"vr_arm_cannon_scale", FormatFloat(s.arm_cannon_scale)},
+      {"vr_offhand_arm", FormatBool(s.offhand_arm)},
+
       {"vr_cannon_texture_slot", FormatInt(s.cannon_texture_slot)},
   };
   expected.emplace_back("vr_wrist_offset_x", FormatFloat(s.wrist_offset_x));
@@ -425,6 +435,15 @@ void TestRangesInsideGameClamps() {
       {"vr_rot_offset_x", -180.0f, 180.0f},
       {"vr_rot_offset_y", -180.0f, 180.0f},
       {"vr_rot_offset_z", -180.0f, 180.0f},
+      {"vr_offhand_offset_x", -1.0f, 1.0f},
+      {"vr_offhand_offset_y", -1.0f, 1.0f},
+      {"vr_offhand_offset_z", -1.0f, 1.0f},
+      {"vr_offhand_pitch", -180.0f, 180.0f},
+      {"vr_offhand_yaw", -180.0f, 180.0f},
+      {"vr_offhand_roll", -180.0f, 180.0f},
+      {"vr_offhand_shoulder_up", -0.5f, 0.2f},
+      {"vr_arm_cannon_scale", 0.6f, 1.2f},
+
       {"vr_cannon_texture_slot", 0.0f, 5.0f},
       {"render_scale", 0.0f, 4.0f},
       {"aniso", 1.0f, 16.0f},

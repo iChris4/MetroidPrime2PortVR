@@ -233,7 +233,7 @@ void CGuiModel::DrawModel(const CModelFlags& flags) const {
 }
 
 #ifdef TARGET_PC
-void CGuiModel::PortDrawWrist(const CTransform4f& transform, float alpha) const {
+void CGuiModel::PortDrawWrist(const CTransform4f& transform, float alpha, bool depthTest, const CColor* colorOverride) const {
   const CGuiFrameModelDatabase* db = GetParentFrame()->GetModelDatabase();
   if (db == nullptr || db->GetModel(mModelIndex) == nullptr) {
     return;
@@ -244,7 +244,7 @@ void CGuiModel::PortDrawWrist(const CTransform4f& transform, float alpha) const 
   CCubeMaterial::ResetCachedMaterials();
   CCubeMaterial::ResetTransparencyKColor();
   UpdateDrawState(-1, CColor::Black());
-  const CColor color = GetModifiedColor().WithAlphaModulatedBy(mPortHudDrawAlpha * alpha);
+  const CColor color = (colorOverride ? *colorOverride : GetModifiedColor()).WithAlphaModulatedBy((colorOverride ? 1.f : mPortHudDrawAlpha) * alpha);
   UpdateDrawState(mDrawFlags, color);
   GetParentFrame()->EnableLights(mLightMask);
   if (mCullFaces) {
@@ -253,22 +253,22 @@ void CGuiModel::PortDrawWrist(const CTransform4f& transform, float alpha) const 
   CModelFlags flags = CModelFlags::Normal();
   switch (mDrawFlags) {
   case kGMDF_Shadeless:
-    DrawModel(flags.DepthCompareUpdate(false, false));
+    DrawModel(flags.DepthCompareUpdate(depthTest, false));
     break;
   case kGMDF_Opaque:
-    DrawModel(CModelFlags::ColorModulate(color).DepthCompareUpdate(false, false));
+    DrawModel(CModelFlags::ColorModulate(color).DepthCompareUpdate(depthTest, false));
     break;
   case kGMDF_Alpha:
-    flags = CModelFlags::AlphaBlended(color).DepthCompareUpdate(false, false);
+    flags = CModelFlags::AlphaBlended(color).DepthCompareUpdate(depthTest, false);
     DrawModel(CModelFlags(flags, flags.GetOtherFlags() | CModelFlags::kF_Unknown400));
     break;
   case kGMDF_Additive:
-    flags = CModelFlags::Additive(color).DepthCompareUpdate(false, false);
+    flags = CModelFlags::Additive(color).DepthCompareUpdate(depthTest, false);
     DrawModel(CModelFlags(flags, flags.GetOtherFlags() | CModelFlags::kF_Unknown400));
     break;
   case kGMDF_AlphaAdditiveOverdraw:
-    DrawModel(CModelFlags::AlphaBlended(color).DepthCompareUpdate(false, false));
-    DrawModel(CModelFlags::AdditiveRGB(color).DepthCompareUpdate(false, false));
+    DrawModel(CModelFlags::AlphaBlended(color).DepthCompareUpdate(depthTest, false));
+    DrawModel(CModelFlags::AdditiveRGB(color).DepthCompareUpdate(depthTest, false));
     break;
   default:
     // The screen masks (ClearAlpha, DoubleColor) have nothing to show on the wrist.

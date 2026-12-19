@@ -32,6 +32,7 @@
 #include "MetroidPrime/Player/CGameState.hpp"
 #include "MetroidPrime/Player/CGameMode.hpp"
 #include "MetroidPrime/Player/CPlayer.hpp"
+#include "MetroidPrime/Player/CPlayerGun.hpp"
 #include "MetroidPrime/Tweaks/CTweakGui.hpp"
 #include "MetroidPrime/Tweaks/CTweakAutoMapper.hpp"
 #include "MetaRender/CCubeRenderer.hpp"
@@ -421,7 +422,7 @@ void CInGameGuiManager::Draw(const CStateManager& mgr) const {
     AuroraSetStereoDrawRoute(AURORA_STEREO_ROUTE_WORLD);
     // PortVr: the wrist visor display, after the visor's own draws, in the world (tracked hand).
     if (mPlayerIndex == 0) {
-      PortVr::VrWristVisorDraw(mgr);
+      // The quick panel is drawn with the world hands, or after scan magnification.
     }
 #endif
   }
@@ -712,6 +713,15 @@ void CInGameGuiManager::Draw(const CStateManager& mgr) const {
     mQuitScreen->Draw();
 #endif
   }
+#ifdef TARGET_PC
+  if (mPlayerIndex==0 && PortVr::VrLateScanViewmodels(mgr)) {
+    AuroraSetStereoDrawRoute(AURORA_STEREO_ROUTE_WORLD);
+    PortVr::VrResetEyeDepth();
+    PortVr::VrWristVisorDraw(mgr);
+    mgr.GetPlayer(0)->GetPlayerGun()->PortRenderScanOverlay(mgr);
+  }
+#endif
+
 }
 
 void CInGameGuiManager::Update(const CStateManager& mgr, float dt, CRandom16& random,

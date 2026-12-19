@@ -9,6 +9,9 @@
 #include "MetroidPrime/CAnimRes.hpp"
 #include "MetroidPrime/CStateManager.hpp"
 #include "MetroidPrime/Weapons/WeaponCommon.hpp"
+#ifdef TARGET_PC
+#include "vr/vr_view.h"
+#endif
 
 CGunMotion::CGunMotion(CAssetId ancsId, const CVector3f& scale)
 : mModelData(CAnimRes(ancsId, 0, scale, 0, false))
@@ -33,6 +36,13 @@ void CGunMotion::LoadAnimations() {
 
 const bool CGunMotion::PlayPasAnim(SamusGun::EAnimationState state, CStateManager& mgr, float angle,
                                    bool bigStrike) {
+#ifdef TARGET_PC
+  // Controller tracking supplies the idle and walking motion in VR.
+  if (PortVr::VrImmersive() && (state == SamusGun::kAS_Idle || state == SamusGun::kAS_Wander)) {
+    BasePosition(false);
+    return false;
+  }
+#endif
   const CPASDatabase& pas = mModelData.AnimationData()->GetPASDatabase();
 
   bool loop = true;

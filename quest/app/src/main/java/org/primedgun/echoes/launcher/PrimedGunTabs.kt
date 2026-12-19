@@ -117,10 +117,10 @@ object PrimedGunTabs {
         add(slider(context, R.string.primedgun_rumble_intensity, "vr_rumble_intensity"))
 
         add(PrimedGunItem.Header("Visor selection"))
-        add(PrimedGunItem.Switch("Off-hand visor wristband",
-            get = { LauncherSettings.bool("vr_wrist_visor_enabled") },
-            set = { LauncherSettings.setBool("vr_wrist_visor_enabled", it) }))
-        add(PrimedGunItem.Note("Move the main controller near a visor icon on your off-hand wrist and press A or right trigger in right-hand mode, or X or left trigger in left-hand mode."))
+        add(PrimedGunItem.Note("Tap the panel stick binding to open or close. Touch a button with the other hand to select it; hold the stick binding to calibrate height."))
+        add(PrimedGunItem.Switch("Near-head visor gesture (optional)",
+            get = { LauncherSettings.bool("vr_xr_dpad_enabled") },
+            set = { LauncherSettings.setBool("vr_xr_dpad_enabled", it) }))
         add(slider(context, R.string.primedgun_dpad_head_radius, "vr_xr_dpad_head_radius"))
         add(slider(context, R.string.primedgun_dpad_head_y_below, "vr_xr_dpad_head_y_below"))
         add(slider(context, R.string.primedgun_dpad_deadzone, "vr_xr_dpad_deadzone"))
@@ -218,9 +218,33 @@ object PrimedGunTabs {
         add(slider(context, R.string.primedgun_yaw_offset, "vr_rot_offset_y"))
         add(slider(context, R.string.primedgun_roll_offset, "vr_rot_offset_z"))
 
+        add(PrimedGunItem.Header("Offhand arm"))
+        add(PrimedGunItem.Switch("Show tracked offhand arm",
+            get = { LauncherSettings.bool("vr_offhand_arm") },
+            set = { LauncherSettings.setBool("vr_offhand_arm", it) }))
+        for ((title, key) in listOf(
+            "Left / right (m)" to "vr_offhand_offset_x",
+            "Forward / back (m)" to "vr_offhand_offset_y",
+            "Up / down (m)" to "vr_offhand_offset_z",
+            "Pitch (degrees)" to "vr_offhand_pitch",
+            "Yaw (degrees)" to "vr_offhand_yaw",
+            "Roll (degrees)" to "vr_offhand_roll",
+            "Shoulder height (m)" to "vr_offhand_shoulder_up",
+            "Arm / cannon size" to "vr_arm_cannon_scale"
+        )) add(namedSlider(title, key))
+        add(PrimedGunItem.Action("Reset offhand calibration") {
+            LauncherSettings.reset("vr_offhand_offset_x", "vr_offhand_offset_y", "vr_offhand_offset_z",
+                "vr_offhand_pitch", "vr_offhand_yaw", "vr_offhand_roll", "vr_offhand_shoulder_up", "vr_arm_cannon_scale")
+        })
+
         add(header(context, R.string.primedgun_section_presets))
-        add(PrimedGunItem.Action(context.getString(R.string.primedgun_preset_default_arm)) {
-            LauncherSettings.reset(*OFFSET_KEYS)
+        add(PrimedGunItem.Action("Traditional cannon preset") {
+            LauncherSettings.setFloat("vr_model_offset_x", 0f)
+            LauncherSettings.setFloat("vr_model_offset_y", -.15f)
+            LauncherSettings.setFloat("vr_model_offset_z", 0f)
+            LauncherSettings.setFloat("vr_rot_offset_x", 0f)
+            LauncherSettings.setFloat("vr_rot_offset_y", 0f)
+            LauncherSettings.setFloat("vr_rot_offset_z", 0f)
         })
         add(PrimedGunItem.Action(context.getString(R.string.primedgun_preset_samus_arm)) {
             // PrimedGun's Samus arm (platform/vr/vr_settings.cpp ApplyVrSamusArmPreset).
@@ -390,6 +414,14 @@ object PrimedGunTabs {
             get = { LauncherSettings.float(key) },
             set = { LauncherSettings.setFloat(key, it) }
         )
+    }
+
+    private fun namedSlider(title: String, key: String): PrimedGunItem.Slider {
+        val info = LauncherSettings.key(key)
+        return PrimedGunItem.Slider(title, info.min, info.max, info.step,
+            inactive = !info.active,
+            get = { LauncherSettings.float(key) },
+            set = { LauncherSettings.setFloat(key, it) })
     }
 
     private fun choice(

@@ -49,6 +49,8 @@
 #include "port_third_person.h"
 #include "port_tri_reticle.h"
 #include "vr/vr_look_scan.h"
+#include "vr/vr_grapple_target.h"
+#include "vr/vr_billboard_math.h"
 #include "vr/vr_settings.h"
 #include "vr/vr_view.h"
 #include "MetroidPrime/Enemies/CPatterned.hpp"
@@ -1027,9 +1029,13 @@ void CCompoundTargetReticle::Update(float dt, const CStateManager& mgr) {
     mMissileShot = false;
   }
 
-  // Grapple point tracking
+  // Each hand retains its own hover marker.
+  TUniqueId grappleHover = mNextTargetId;
+#ifdef TARGET_PC
+  if (mPlayerIndex == 0) PortVr::VrGrappleHoverTarget(mgr, grappleHover);
+#endif
   const CScriptGrapplePoint* grapplePoint =
-      TCastToConstPtr< CScriptGrapplePoint >(mgr.GetObjectById(mNextTargetId));
+      TCastToConstPtr< CScriptGrapplePoint >(mgr.GetObjectById(grappleHover));
   if (grapplePoint != nullptr) {
     TUniqueId gpId = grapplePoint->GetUniqueId();
     if (gpId != mGrapplePointA) {
@@ -1075,7 +1081,11 @@ void CCompoundTargetReticle::Update(float dt, const CStateManager& mgr) {
 
 void CCompoundTargetReticle::UpdateCurrLockOnGroup(float dt, const CStateManager& mgr) {
   const CPlayer* player = mgr.GetPlayer(mPlayerIndex);
-  const TUniqueId targetId = player->GetOrbitTargetId();
+  TUniqueId targetId = player->GetOrbitTargetId();
+#ifdef TARGET_PC
+  if (PortVr::VrImmersive() && TCastToConstPtr<CScriptGrapplePoint>(mgr.GetObjectById(targetId)))
+    targetId = kInvalidUniqueId;
+#endif
 
   if (targetId != mTargetId) {
     if (mTargetId != targetId && targetId != kInvalidUniqueId) {
@@ -1237,6 +1247,9 @@ void CCompoundTargetReticle::UpdateCurrLockOnGroup(float dt, const CStateManager
 void CCompoundTargetReticle::UpdateNextLockOnGroup(float dt, const CStateManager& mgr) {
   const CPlayer* player = mgr.GetPlayer(mPlayerIndex);
   TUniqueId nextTargetId = player->GetOrbitNextTargetId();
+#ifdef TARGET_PC
+  if (mPlayerIndex == 0) PortVr::VrCombatHoverTarget(mgr, nextTargetId);
+#endif
   if (mPreviousState == kRS_Scan) {
     nextTargetId = kInvalidUniqueId;
   }
@@ -1468,6 +1481,9 @@ void CCompoundTargetReticle::DrawGrapplePoint(const CScriptGrapplePoint& point, 
                                               const CStateManager& mgr, const CMatrix3f& rotation,
                                               bool zEqual) const {
   CVector3f orbitPosition = point.GetOrbitPosition(mgr);
+#ifdef TARGET_PC
+  orbitPosition = point.PortPresentedPoint(orbitPosition);
+#endif
   CColor selectedColor;
   if (const CScriptGrapplePoint* grapple = TCastToConstPtr< CScriptGrapplePoint >(point)) {
     selectedColor = grapple->GetGrappleParameters().GetConstrainToAxis()
@@ -1486,7 +1502,18 @@ void CCompoundTargetReticle::DrawGrapplePoint(const CScriptGrapplePoint& point, 
                             gpTweakTargeting->GetGrappleIconMaxRadiusViewport(), mgr, mPlayerIndex);
   scale *= factor;
 
-  CMatrix3f scaledRotation = rotation * CMatrix3f::Scale(scale);
+  CMatrix3f markerRotation = rotation;
+#ifdef TARGET_PC
+  if (PortVr::VrImmersive()) {
+    const auto viewer = PortVr::VrHeadViewTransform(CGraphics::GetViewMatrix()).GetTranslation();
+    const auto basis = PortVr::billboard_math::Facing(
+        {orbitPosition.GetX(),orbitPosition.GetY(),orbitPosition.GetZ()},
+        {viewer.GetX(),viewer.GetY(),viewer.GetZ()},{0.f,0.f,1.f});
+    const auto vec=[](const PortVr::billboard_math::Vec3& v){return CVector3f(v[0],v[1],v[2]);};
+    markerRotation=CTransform4f::FromColumns(vec(basis.right),vec(basis.forward),vec(basis.up),CVector3f::Zero()).BuildMatrix3f();
+  }
+#endif
+  CMatrix3f scaledRotation = markerRotation * CMatrix3f::Scale(scale);
   gpRender->SetModelMatrix(CTransform4f(scaledRotation, orbitPosition));
   const CModel* model = mGrapple.GetObject();
   model->Draw(CModelFlags::Additive(color).DepthCompareUpdate(zEqual, false));
@@ -1500,7 +1527,11 @@ void CCompoundTargetReticle::DrawCurrLockOnGroup(const CMatrix3f& rotation,
   CVector3f position = mCurrentGroupInterpolated.GetTargetPositionWorld();
   float radius = mCurrentGroupInterpolated.GetRadiusWorld();
 
-  if (mGrapplePointFactorA + mGrapplePointFactorB > 0.f)
+  if (mGrapplePointFactorA + mGrapplePointFactorB > 0.f
+#ifdef TARGET_PC
+      && !PortVr::VrImmersive()
+#endif
+  )
     return;
 
   float factor = mCurrentGroupInterpolated.GetFactor();

@@ -442,6 +442,7 @@ struct GXState {
   u8 hudSample = 0; // GX_AURORA_SET_HUD_SAMPLE
   Vec4<float> hudDyin{0.f, 0.f, 0.f, 0.f}; // its DYIN
   bool clipPlane = false; // GX_AURORA_SET_CLIP_PLANE
+  bool clipPlaneFade = false; // mode 2: smooth alpha band
   Vec4<float> clipPlaneEq{0.f, 0.f, 0.f, 0.f}; // its view-space plane
   u8 depthPrepass = 0; // GX_AURORA_PORT_DEPTH_PREPASS
   std::array<u32, 3> drawTag{0, UINT32_MAX, 0}; // GX_AURORA_SET_DRAW_TAG: asset, model index, material
@@ -702,7 +703,8 @@ struct ShaderConfig {
   // Model_ThermalOverride's grey in place of the shading. A bit of the same byte, so a config with
   // it off keeps its bytes and cache keys.
   u8 pbrThermal : 1 = 0;
-  u8 padding0 : 2 = 0;
+  u8 clipPlaneFade : 1 = 0;
+  u8 padding0 : 1 = 0;
   // GX_AURORA_PORT_ACTOR_SHADOW decal: the draw is a receiver redrawn as Remastered's actor shadow
   // decal (multiplies the frame by the shadow, shadowUniform holds its view-space planes). The old
   // padding byte, so other configs keep their bytes and cache keys.

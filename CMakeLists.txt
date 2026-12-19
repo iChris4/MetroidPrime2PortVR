@@ -117,10 +117,11 @@ set(MP_ENABLE_OPENXR_DEFAULT OFF)
 if(WIN32 OR MP_VISIONOS OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID))
     set(MP_ENABLE_OPENXR_DEFAULT ON)
 endif()
+option(MP_ENABLE_SMOKE_DRIVER "Enable opt-in offhand render regressions" OFF)
 option(MP_ENABLE_OPENXR "Build OpenXR VR support (PrimedGun Echoes)" ${MP_ENABLE_OPENXR_DEFAULT})
 unset(MP_ENABLE_OPENXR_DEFAULT)
 # PrimedGun Echoes' release version: the launcher's title and About tab, and the game's --version.
-set(MP_PRIMEDGUN_VERSION "1.0.0-beta.3")
+set(MP_PRIMEDGUN_VERSION "1.0.0-beta.4")
 # PrimedGun Echoes' launcher (launcher/): a Qt 6 window beside the game. Needs Qt on
 # CMAKE_PREFIX_PATH (docs/PRIMEDGUN.md, "Launcher").
 option(MP_BUILD_LAUNCHER "Build the PrimedGun Echoes Qt launcher (PrimedGunEchoes.exe)" OFF)
@@ -758,7 +759,7 @@ if(AURORA_SDL3_TARGET)
         platform/port_pointer.cpp platform/port_pointer_menu.cpp
         platform/port_events.cpp platform/port_vpads.cpp platform/port_livesplit.cpp platform/port_harness.cpp platform/port_mouse.cpp
         platform/port_radial.cpp
-        platform/port_warp.cpp platform/port_freecam.cpp platform/port_third_person.cpp platform/port_photo.cpp platform/port_console.cpp platform/port_overlay.cpp platform/port_map_pickups.cpp platform/port_disc_replace.cpp
+        platform/port_warp.cpp platform/port_freecam.cpp platform/port_third_person.cpp platform/port_photo.cpp platform/port_console.cpp platform/port_overlay.cpp platform/port_map_pickups.cpp platform/port_map_batch.cpp platform/port_disc_replace.cpp
         platform/port_gyro_motion.cpp platform/port_steam_triton.cpp
         platform/port_dynamic_res.cpp platform/port_video.cpp platform/port_gpu_driver.cpp platform/port_imgui_fonts.cpp
         platform/port_data_folder.cpp
@@ -826,6 +827,7 @@ if(AURORA_SDL3_TARGET)
     # way; the rest needs the OpenXR loader.
     add_library(mp_port_vr OBJECT
         platform/port_cannon_repair.cpp
+    platform/port_offhand_repair.cpp
         platform/vr/vr_cannon_repair.cpp
         platform/vr/vr_host_echoes.cpp
         platform/vr/vr_settings.cpp
@@ -834,6 +836,8 @@ if(AURORA_SDL3_TARGET)
         platform/vr/openxr_integration.cpp
         platform/vr/vr_pad.cpp
         platform/vr/vr_view.cpp
+        platform/vr/vr_offhand.cpp
+        platform/port_samus_hand.cpp
         platform/vr/vr_wrist_visor.cpp
         platform/vr/vr_look_scan.cpp
         platform/vr/vr_menu.cpp
@@ -851,6 +855,9 @@ if(AURORA_SDL3_TARGET)
         BUILD_VERSION=0 VERSION=0)
     mp_signed_char(mp_port_vr)
     target_link_libraries(mp_port_vr PRIVATE ${AURORA_SDL3_TARGET} aurora::core)
+    if(MP_ENABLE_SMOKE_DRIVER)
+        target_compile_definitions(mp_port_vr PRIVATE MP_ENABLE_SMOKE_DRIVER)
+    endif()
     if(MP_ENABLE_OPENXR)
         target_sources(mp_port_vr PRIVATE
             platform/vr/openxr_runtime.cpp
@@ -1220,6 +1227,20 @@ if(AURORA_SDL3_TARGET)
         INCLUDES platform/include)
     # The boot's wait for a cold startup compile (platform/include/port_shader_hold.h).
     mp_port_test(port_shader_hold_tests SOURCES tests/port_shader_hold.cpp INCLUDES platform/include)
+    mp_port_test(port_seg_id_map_tests
+        SOURCES tests/port_seg_id_map.cpp src/Kyoto/Animation/CCharAnimMemoryMetrics.cpp
+        INCLUDES include extern/aurora/include extern/musyx-port/include
+        DEFINITIONS TARGET_PC VERSION=0 BUILD_VERSION=0)
+    mp_port_test(port_vr_arm_ik_tests
+        SOURCES tests/port_vr_arm_ik.cpp
+        INCLUDES platform/include)
+    mp_port_test(port_map_batch_tests SOURCES tests/port_map_batch.cpp INCLUDES platform/include)
+    mp_port_test(port_offhand_repair_tests
+        SOURCES tests/port_offhand_repair.cpp platform/port_offhand_repair.cpp
+        INCLUDES platform/include)
+    mp_port_test(port_samus_hand_tests
+        SOURCES tests/port_samus_hand.cpp platform/port_samus_hand.cpp
+        INCLUDES platform/include)
     mp_port_test(port_vr_visibility_tests
         SOURCES tests/port_vr_visibility.cpp
             src/Kyoto/Math/CFrustumPlanes.cpp src/Kyoto/Math/CAABox.cpp

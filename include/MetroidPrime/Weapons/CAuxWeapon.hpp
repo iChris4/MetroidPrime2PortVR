@@ -1,5 +1,8 @@
 #ifndef _CAUXWEAPON
 #define _CAUXWEAPON
+#ifdef TARGET_PC
+#include <vector>
+#endif
 
 #include "Kyoto/Audio/CSfxHandle.hpp"
 #include "Kyoto/TToken.hpp"
@@ -35,6 +38,9 @@ public:
   bool HasChargeCombo(int beam, CStateManager& mgr) const;
   void SetTargetId(TUniqueId target);
   TUniqueId GetTargetId() const;
+  #ifdef TARGET_PC
+  void PortKeepResourcesResident();
+  #endif
   bool IsLoaded() const { return mIsLoaded; }
   void SetSoundVolume(short volume) { mSoundVolume = volume; }
 
@@ -53,6 +59,9 @@ private:
   TLockedToken< CWeaponDescription > mMissile;
   rstl::single_ptr< CElementGen > mMuzzleFxGen; // Prime-derived type; unused in observed ctor.
   rstl::reserved_vector< TCachedToken< CWeaponDescription >, 4 > mCombos;
+  #ifdef TARGET_PC
+  std::vector<CToken> mPortResidentResources;
+  #endif
   TUniqueId mPlayerId;
   CPlayerState::EBeamId mFiringBeamId;
   int mLoadBeamId;

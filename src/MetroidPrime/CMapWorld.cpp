@@ -1,3 +1,7 @@
+#ifdef TARGET_PC
+#include "port_map_batch.h"
+#include <dolphin/gx/GXGet.h>
+#endif
 #include "MetroidPrime/CMapWorld.hpp"
 
 #include "Kyoto/CFactoryMgr.hpp"
@@ -525,6 +529,32 @@ void CMapWorld::DrawAreas(
       CMapArea::SetupLighting(cameraXf);
     }
     CMapArea::CMapAreaSurface::SetupGXMaterial();
+#ifdef TARGET_PC
+    const bool batchEnabled =
+        inMapScreen ? PortMapBatch::EnabledInMapScreen() : PortMapBatch::Enabled();
+    // Kept across frames (game thread): the full map's ~5 MB of records made again in a
+    // fresh vector each frame grew it by copies and gave the memory back to the system,
+    // page faults and all, nearly half the Quest's game thread.
+    static PortMapBatch::Geometry sBatch;
+    PortMapBatch::Geometry& batch = sBatch;
+    bool batchPending = false;
+    const auto flushBatch = [&] {
+      if (!batchPending) { return; }
+      PortMapBatch::Draw(batch, modelXf);
+      CMapArea::CMapAreaSurface::SetupGXMaterial();
+      batchPending = false;
+      lastMode = kDM_Invalid;
+      lastArea = -1;
+    };
+    // A new batch starts from the line width the GX state has
+    const auto beginBatch = [&] {
+      if (batchPending) { return; }
+      u8 width;
+      GXTexOffset offset;
+      GXGetLineWidth(&width, &offset);
+      batch.Reset(width);
+    };
+#endif
     for (int i = 0; i < sortInfos.size(); ++i) {
       const CMapObjectSortInfo& info = sortInfos[i];
       CMapObjectSortInfo::EObjectCode type = info.GetObjectCode();
@@ -535,6 +565,9 @@ void CMapWorld::DrawAreas(
       CMapArea* area = GetMapArea(areaIdx);
       const float worldAlpha = area->IsInDarkWorld() ? darkWorldBlend : 1.f - darkWorldBlend;
       const CTransform4f& areaXf = area->GetAreaPostTransform(parms.GetWorld(), areaIdx);
+#ifdef TARGET_PC
+      if (type != CMapObjectSortInfo::kOC_Surface) flushBatch();
+#endif
       if (type == CMapObjectSortInfo::kOC_Area) {
         area->Draw(surfaceColor, outlineColor, areaXf, modelXf, selArea, mwInfo, parms.GetAlpha());
       } else if (type == CMapObjectSortInfo::kOC_Surface) {
@@ -547,6 +580,17 @@ void CMapWorld::DrawAreas(
         shade = constant + shade;
         const CColor normalColor(shade, shade, shade, 1.f);
         const CColor color = CColor::Modulate(surfaceColor, normalColor);
+#ifdef TARGET_PC
+        if (batchEnabled) {
+          beginBatch();
+          if (surface.AppendToBatch(batch, area->GetVertices(),
+                                    areaXf, color, outlineColor, outlineWidth)) {
+            batchPending = true;
+            continue;
+          }
+          flushBatch();
+        }
+#endif
         bool needsVertices = lastArea != areaIdx || lastMode != kDM_Surface;
         if (needsVertices) {
           gpRender->SetModelMatrix(modelXf * areaXf);
@@ -581,6 +625,9 @@ void CMapWorld::DrawAreas(
       }
       lastArea = areaIdx;
     }
+#ifdef TARGET_PC
+    flushBatch();
+#endif
   }
 #ifdef TARGET_PC
   if (PortMapPickups::Mode() == PortOverlay::kMapPickups_All) {

@@ -3645,6 +3645,9 @@ void CPlayer::Render(const CStateManager& mgr) const {
 }
 
 void CPlayer::RenderGun(const CStateManager& mgr, const CVector3f& position) const {
+#ifdef TARGET_PC
+  if (PortVr::VrLateScanViewmodels(mgr)) return;
+#endif
   if (mCameraManager->IsInCinematicCamera() || mTurretState == kTS_Active ||
       mCameraManager->ShouldBypassInterpolationCamera()) {
     return;
@@ -3689,6 +3692,9 @@ void CPlayer::RenderGun(const CStateManager& mgr, const CVector3f& position) con
 #endif
     mGun->Render(mgr, position, flags);
   }
+#ifdef TARGET_PC
+  else if (mCameraState==kCS_FirstPerson && mMorphBallState==kMS_Unmorphed && !PortFreeCam::Active() && !PortThirdPerson::Active()) mGun->PortRenderOffhand(mgr);
+#endif
 }
 
 void CPlayer::RenderThirdPersonGrappleBeam(const CStateManager& mgr) const {

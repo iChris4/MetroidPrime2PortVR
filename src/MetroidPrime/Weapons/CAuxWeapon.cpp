@@ -273,3 +273,10 @@ CPlayer* CAuxWeapon::FindPlayer(CStateManager& mgr) const {
 CPlayer* CAuxWeapon::GetPlayerFromAll(CStateManager& mgr) const {
   return TCastToPtr< CPlayer >(mgr.ObjectById(mPlayerId));
 }
+
+#ifdef TARGET_PC
+void CAuxWeapon::PortKeepResourcesResident(){
+  if(!mPortResidentResources.empty())return;
+  for(const auto& token:mCombos){mPortResidentResources.push_back(token);mPortResidentResources.back().Lock();}
+}
+#endif

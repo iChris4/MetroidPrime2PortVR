@@ -9,6 +9,7 @@
 #include "vr/vr_log.h"
 #include "vr/vr_settings.h"
 #include "vr/vr_view.h"
+#include "port_debug.h"
 
 #if defined(MP_ENABLE_OPENXR)
 #include "cannon_textures.h"
@@ -42,6 +43,7 @@ double NowSeconds() noexcept {
 // (PortSaveState, the overlay's States page) and the launcher's cannon slots.
 class GameActions final : public VrMenu::Actions {
 public:
+    void CalibrateHeight() override { OpenXRRequestHeightCalibration(); }
     // Both wait for the settings the click changed to be stored (Flush).
     void SaveSettings() override { m_save = true; }
     void ExitGame() override {
@@ -122,6 +124,7 @@ public:
 
     // DEBUG: the F1 overlay's Debug tab, which persists the audio switches the
     // same way (the settings file is marked dirty).
+    void SetSuit(int choice) override { PortDebug::CheatWearSuit(choice); }
     void FullHealth() override { PortVrHost::CheatFullHealth(); }
     void GrantEverything() override { PortVrHost::CheatGrantEverything(); }
     void SetInvulnerable(bool on) override { PortVrHost::SetInvulnerable(on); }
@@ -333,6 +336,7 @@ VrMenu::View BuildView(Menu& menu, const PortVrSettings& settings, double now) {
         PortVrHost::AddTeleportPlaces(view);
         view.no_twin_room = menu.actions.NoTwinRoom();
     }
+    view.suit_choice = PortDebug::CheatSuitChoice();
     return view;
 }
 
