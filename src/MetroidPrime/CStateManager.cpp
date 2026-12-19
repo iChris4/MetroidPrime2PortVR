@@ -1550,6 +1550,7 @@ void CStateManager::DrawWorld(const CInGameGuiManagerSet& gui) {
                                gunCam.GetNearClipDistance(), gunCam.GetFarClipDistance());
     }
 #endif
+    if (!PortVr::VrLateScanViewmodels(*this)) PortVr::VrWristVisorDraw(*this);
     player->RenderGun(*this, mCameraManager->GetGlobalCameraTranslation(*this, true));
 #ifdef TARGET_PC
     if (gunFov) {

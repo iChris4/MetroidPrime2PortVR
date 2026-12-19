@@ -132,12 +132,13 @@ struct PortVrSettings {
     float offset_x = 0.0f;
     float offset_y = 0.0f;
     float offset_z = 0.0f;
+    float arm_cannon_scale = 1.0f; // shared visual size; world scale stays independent
     float model_offset_x = 0.0f;
-    float model_offset_y = -0.150f; // arm cannon forward/back, metres
+    float model_offset_y = -0.300f; // arm cannon forward/back, metres
     float model_offset_z = 0.0f;
     float rot_offset_x = 0.0f;
-    float rot_offset_y = 0.0f;
-    float rot_offset_z = 0.0f;
+    float rot_offset_y = 20.0f;
+    float rot_offset_z = -90.0f;
     float world_scale = 1.50f;         // game units per metre (PrimedGun GFX_VR_UNITS_PER_METER)
     bool rumble_enabled = true;
     float rumble_intensity = 1.0f;
@@ -178,6 +179,18 @@ struct PortVrSettings {
     // the headset runs; the lock-on, scan and grapple reticles stay, and the desktop always
     // draws it.
     bool crosshair = true;
+    // Experimental visual-only tracked built-in arm; grip/trigger curl its fingers.
+    bool offhand_arm = true;
+    bool offhand_diagnostics = false;
+    // Controller-local metres and model-local rotation degrees about the wrist.
+    float offhand_offset_x = -0.03f;
+    float offhand_offset_y = -0.025f;
+    float offhand_offset_z = 0.09f;
+    float offhand_pitch = 0.f;
+    float offhand_yaw = 180.f;
+    float offhand_roll = 0.f;
+    float offhand_shoulder_up = 0.f; // height trim from the native body shoulder, metres
+
     // The scan visor window's zoom in the headset. The window copies the view
     // behind its centre and stretches it over its pane, which magnifies each
     // eye's view; off, the pane shows exactly the view behind it,
@@ -207,7 +220,7 @@ struct PortVrSettings {
     float metroid_hud_offset_left = 0.0f;
     float metroid_hud_offset_right = 0.0f;
     bool position_marker_enabled = true;
-    bool xr_dpad_enabled = true;
+    bool xr_dpad_enabled = false;
     float xr_dpad_head_radius = 0.28f;
     float xr_dpad_head_y_below = 0.02f;
     float xr_dpad_deadzone = 0.45f;

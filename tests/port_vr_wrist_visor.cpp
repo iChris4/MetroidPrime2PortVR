@@ -1,4 +1,5 @@
 #include "vr/vr_wrist_visor.h"
+#include "vr/vr_height_calibration.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace PortVr;
@@ -112,4 +113,71 @@ int main() {
     t.Update(false, -1, true, 15, true);
     Check(t.Update(true, 0, true, 15, true).selected == -1, "held press cannot select on gameplay entry");
     Check(t.Update(false, 0, true, 15, true).hover == -1, "disabled wrist UI has no hover");
+    for (int slot=0;slot<6;++slot) {
+        Check(QuickPanel::Hover(QuickPanel::Centers[slot])==slot,"all six floating button centres are selectable");
+        auto far = QuickPanel::Centers[slot]; far[1]=.04f;
+        Check(QuickPanel::Hover(far)==-1,"finger must touch, not merely approach a button");
+    }
+    Check(QuickPanel::Hover({.05f,0.f,0.f})==-1,"button gaps do not activate neighbours");
+    QuickPanel::TouchTracker touch;
+    Check(touch.Update(true,true,0,63,true)==-1,"opening while touching does not activate");
+    touch.Update(true,true,-1,63,true);
+    Check(touch.Update(true,true,4,63,true)==4,"pointing finger activates map on contact");
+    Check(touch.Update(true,true,4,63,true)==-1,"holding contact cannot repeat");
+    Check(touch.Update(true,true,5,63,true)==-1,"sliding directly between buttons cannot activate");
+    touch.Update(true,true,-1,63,true);
+    Check(touch.Update(true,true,5,63,true)==5,"lifting and touching activates pause");
+    touch.Update(true,false,-1,63,true);
+    Check(touch.Update(true,false,0,63,true)==-1,"curled finger cannot activate");
+    Check(touch.Update(true,true,0,63,true)==-1,"straightening inside a button is not a fresh touch");
+    touch.Update(true,true,-1,63,true);
+    Check(touch.Update(true,true,2,1,true)==-1,"unowned visor stays locked");
+    touch.Update(true,true,-1,63,true);
+    Check(touch.Update(true,true,0,63,false)==-1,"busy visor cannot be changed");
+    touch.Update(false,true,-1,63,true);
+    Check(touch.Update(true,true,0,63,true)==-1,"closing or losing tracking disarms touch");
+
+    OpenXRControllerState bareHand;
+    Check(QuickPanel::FingerReady(bareHand),"touch selection does not require any grip travel");
+    bareHand.squeeze_value=1.f;
+    Check(QuickPanel::FingerReady(bareHand),"holding a grip still permits touch");
+    bareHand.trigger_value=.7f;
+    Check(!QuickPanel::FingerReady(bareHand),"curled trigger finger is not a pointing finger");
+
+    using SA=QuickPanel::StickAction;
+    QuickPanel::StickTracker stick;
+    Check(stick.Update(true,true,0.)==SA::None,"held button on tracking entry is ignored");
+    stick.Update(true,false,.1);
+    Check(stick.Update(true,true,1.)==SA::None,"press does not open panel immediately");
+    Check(stick.Update(true,false,1.1)==SA::TogglePanel,"short click opens on release");
+    stick.Update(true,true,2.);
+    Check(stick.Update(true,true,2.99)==SA::None,"height waits the full second");
+    Check(stick.Update(true,true,3.)==SA::SetHeight,"one-second hold sets height");
+    Check(stick.Update(true,true,5.)==SA::None,"continuing a hold does not recalibrate");
+    Check(stick.Update(true,false,5.1)==SA::None,"release after calibration does not open panel");
+    stick.Update(true,true,6.);
+    Check(stick.Update(true,false,7.)==SA::SetHeight,"one-second release is a hold even between samples");
+    stick.Update(true,true,9.);
+    stick.Update(false,true,10.);
+    Check(stick.Update(true,true,12.)==SA::None,"lost gameplay cancels an unfinished hold");
+    Check(stick.Update(true,false,12.1)==SA::None,"cancelled hold cannot turn into a tap");
+    stick.Update(true,true,13.);
+    Check(stick.Update(true,false,13.1)==SA::TogglePanel,"fresh tap works after tracking recovery");
+
+    HeightCalibration height;
+    std::array<float,3> base{1.f,1.2f,2.f};
+    Check(!height.Apply(base) && !height.valid,"automatic origin does not claim height calibration");
+    height.Request();
+    Check(height.Apply(base) && height.valid && !height.pending,"height is captured when a valid pose is applied");
+    base={3.f,1.8f,4.f};
+    Check(!height.Apply(base) && base[1]==1.2f && base[0]==3.f && base[2]==4.f,"menu reentry preserves calibrated height but recenters horizontal position");
+    height.Reset();
+    base={0.f,1.7f,0.f};
+    height.Apply(base);
+    Check(base[1]==1.7f && !height.valid,"reference-space reset discards obsolete height coordinates");
+
+    height.Request(1.3f);
+    base={0.f,1.9f,0.f};
+    Check(height.Apply(base) && base[1]==1.3f,"height uses the pose at button activation, not a later pacing-thread pose");
+
 }

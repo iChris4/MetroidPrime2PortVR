@@ -301,6 +301,29 @@ void CAnimData::AdvanceParticles(const CTransform4f& xf, float dt, const CVector
   mParticleDB.Update(dt, *this, **mLayoutData, xf, scale, mgr);
 }
 
+#ifdef TARGET_PC
+thread_local const CAnimData* CAnimData::sPortRenderPoseOwner = nullptr;
+thread_local const CPoseAsTransforms_Linear* CAnimData::sPortRenderPoseOverride = nullptr;
+void CAnimData::PortBuildTrackedPose() {
+  const CCharLayoutInfo& layout = **mLayoutData;
+  // Tracked rigs overwrite every joint each tick. Keep their workspace instead of
+  // allocating from the game heap at controller update frequency.
+  if (mJointData.null())
+    mJointData = rstl::auto_ptr<CJointData_LinearStorage>(rs_new CJointData_LinearStorage(
+        layout.GetNumSegments(), CJointData_LinearStorage::kAF_Heap));
+  auto& joints=*mJointData;
+  joints.ResetFlags(); joints.ResetScales();
+  joints.SetZeroRotation(); joints.SetReferenceOffsets(layout);
+  for (const auto& id : layout.GetBodyPartSegIds()) {
+    if (id.val() >= layout.GetNumSegments() || id.val() == 0) continue;
+    joints.Rotation(id.val()) = mPoseBuilder.GetSegRotation(id);
+    joints.Translation(id.val()) = mPoseBuilder.PortSegOffset(id);
+  }
+  mPose.BuildPose(layout, joints);
+  mPoseBuilt = true;
+}
+#endif
+
 void CAnimData::DrawSkinnedModel(const CSkinnedModel& model, const CModelFlags& flags) const {
 #ifdef TARGET_PC
   // From retail asm; its debug skeleton/bounds draws are off in release and omitted here.
@@ -308,7 +331,7 @@ void CAnimData::DrawSkinnedModel(const CSkinnedModel& model, const CModelFlags& 
   CGX::SetChanCtrl(CGX::Channel0, lights != 0 ? GX_TRUE : GX_FALSE, GX_SRC_REG, GX_SRC_REG,
                    static_cast< GXLightID >(lights), lights != 0 ? GX_DF_CLAMP : GX_DF_NONE,
                    lights != 0 ? GX_AF_SPOT : GX_AF_NONE);
-  model.Draw(&PortPresentedPose(), flags);
+  model.Draw(sPortRenderPoseOwner == this && sPortRenderPoseOverride ? sPortRenderPoseOverride : &PortPresentedPose(), flags);
 #else
   // TODO: Set lighting/debug render state and draw with the linear pose.
 #endif

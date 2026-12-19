@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "vr/vr_pad.h"
+#include "port_log.h"
 
 #include "vr/openxr_controller_snapshot.h"
 #include "vr/openxr_integration.h"
@@ -82,7 +83,9 @@ std::mutex g_mutex;
 VrPadState g_state;
 WheelState g_wheel;
 VisorDpad::Tracker g_visor;
-WristVisor::Tracker g_wrist;
+QuickPanel::TouchTracker g_wrist;
+double g_quickMapUntil = 0, g_quickPauseUntil = 0;
+bool g_quickOpen = false;
 WristVisor::SelectionQueue g_wristRequests;
 int g_wristHover = -1;
 SnapTurn::Tracker g_snap;
@@ -92,7 +95,7 @@ DirectionalMove::Ramp g_move_ramp;
 bool g_move_ramp_ticked = false;
 uint32_t g_move_ramp_tick = 0;
 bool g_was_active = false;
-bool g_recenter_was_pressed = false; // the right stick click's last state
+QuickPanel::StickTracker g_quickStick;
 bool g_was_gameplay = false;
 bool g_in_game_menu = false; // VrNoteInGameMenu, from the game thread like VrPadUpdate
 uint32_t g_gameplay_samples = 0;
@@ -394,7 +397,6 @@ void ApplyClassic(const OpenXRControllerState& left, const OpenXRControllerState
         pad.triggerRight = kTriggerFull;
     }
     if (settings.grip_inputs_enabled) {
-        if (GripPressed(off, profiles[weapon_hand == 1 ? 0 : 1], settings)) pad.button |= PAD_TRIGGER_Z;
         if (GripPressed(weapon, profiles[weapon_hand], settings)) pad.button |= PAD_BUTTON_Y;
     }
 }
@@ -481,9 +483,9 @@ float ApplyGameplay(const OpenXRControllerState& left, const OpenXRControllerSta
     // Start on the off hand's Y, unless that hand is busy with the menu button
     // or the weapon modifier is held.
     if (custom ? bound(settings.custom_pause) : (off.secondary && !off.menu && !modifier)) pad.button |= PAD_BUTTON_START;
-    // Grips: map on the off hand, missile on the weapon hand, after the grace.
+    // Map is unbound by default; custom layouts can still assign it.
     if (custom || (settings.grip_inputs_enabled && grips_ready)) {
-        if (custom ? bound(settings.custom_map) : GripPressed(off, profiles[weapon_hand == 1 ? 0 : 1], settings)) pad.button |= PAD_TRIGGER_Z;
+        if (custom && bound(settings.custom_map)) pad.button |= PAD_TRIGGER_Z;
         if (custom ? bound(settings.custom_missile) : GripPressed(weapon, profiles[weapon_hand], settings)) pad.button |= PAD_BUTTON_Y;
     }
     return turnSpeedScale;
@@ -517,6 +519,14 @@ void ApplyScrewAttackJump(const OpenXRControllerState& left, const OpenXRControl
 
 } // namespace
 
+bool VrPhysicalGripPressed(const OpenXRInputSnapshot& snapshot,unsigned hand) noexcept {
+    if (hand>1 || !snapshot.runtime_active || !snapshot.controllers[hand].connected) return false;
+    const auto settings=GetVrSettings();
+    if (settings.custom_layout_enabled)
+        return ControllerLayout::Pressed(snapshot.controllers,hand==0?4:20,ControllerLayout::Thresholds(settings));
+    return GripPressed(snapshot.controllers[hand],snapshot.interaction_profiles[hand],settings);
+}
+
 void VrPadUpdate(const CStateManager* mgr) noexcept {
     PortVrSettings settings = GetVrSettings();
     if (settings.custom_layout_enabled) {
@@ -545,6 +555,9 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         g_wheel = {};
         g_visor.Reset();
         g_wrist.Reset();
+        g_quickOpen = false;
+        g_quickStick.Reset();
+        g_quickMapUntil = g_quickPauseUntil = 0;
         g_wristRequests.Reset(); g_wristHover = -1;
         g_snap.Reset();
         g_snap_pending = 0.0f;
@@ -609,18 +622,56 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         if (playerState.HasPowerUp(CPlayerState::kIT_DarkVisor)) wristOwned |= 8u;
         if (playerState.HasPowerUp(CPlayerState::kIT_EchoVisor)) wristOwned |= 2u;
     }
-    const bool wristActive = settings.wrist_visor_enabled && gameplay && VrImmersive();
-    const int wristHover = wristActive ? WristVisor::Hover(snapshot, weapon_hand, g_wristHover, WristVisor::Calibration(settings)) : -1;
-    const auto wrist = g_wrist.Update(wristActive, wristHover, WristVisor::SelectionPressed(snapshot, settings.use_right_hand, settings),
-                                      WristVisor::SlotMask(wristOwned), wristActive && mgr && VisorPressAccepted(*mgr, *mgr->GetPlayer(0), true));
+    // Preserve custom binding compatibility: tap opens on release; a one-second
+    // hold calibrates once and can never fall through to a panel-opening tap.
+    const bool quickPressed = settings.custom_layout_enabled
+        ? ControllerLayout::Pressed(snapshot.controllers, settings.custom_height, ControllerLayout::Thresholds(settings))
+        : snapshot.controllers[1].connected && snapshot.controllers[1].thumbstick_click;
+    const int quickBinding=settings.custom_layout_enabled ? settings.custom_height:21;
+    const unsigned quickHand=quickBinding>32 ? (quickBinding<=34 ? 1u:0u) :
+        (quickBinding>=1 && quickBinding<=16 ? 0u:1u);
+    const auto& quickController=snapshot.controllers[quickHand];
+    const bool quickActive=gameplay && VrImmersive() && snapshot.head_pose.valid &&
+        quickController.connected && (quickController.grip_pose.valid || quickController.aim_pose.valid);
+    const auto quickAction=g_quickStick.Update(quickActive,quickPressed,NowSeconds());
+    if (!quickActive) g_quickOpen=false;
+    if (quickAction==QuickPanel::StickAction::SetHeight) {
+        g_quickOpen=false;
+        OpenXRRequestHeightCalibration();
+        PortLog::Write("[quick-panel] height set by one-second stick hold\n");
+    } else if (quickAction==QuickPanel::StickAction::TogglePanel) {
+        g_quickOpen=!g_quickOpen;
+        PortLog::Write("[quick-panel] %s by stick release\n",g_quickOpen ? "opened":"closed");
+    }
+    const bool wristActive = mgr && VrQuickPanelUpdate(*mgr, g_quickOpen);
+    const bool panelWasOpen = wristActive;
+    if (wristActive) snapshot.controllers[1].thumbstick_click = false;
+    const auto& touchHand = snapshot.controllers[1u - weapon_hand];
+    const bool pointing = QuickPanel::FingerReady(touchHand);
+    const bool tracked = touchHand.connected && touchHand.grip_pose.valid &&
+                         snapshot.controllers[weapon_hand].connected &&
+                         snapshot.controllers[weapon_hand].aim_pose.valid;
+    const int wristHover = wristActive && tracked && mgr ? VrQuickPanelHover(*mgr) : -1;
+    const int selected = g_wrist.Update(wristActive && tracked, pointing, wristHover,
+        WristVisor::SlotMask(wristOwned) | (1u << QuickPanel::MapSlot) | (1u << QuickPanel::PauseSlot),
+        mgr && (wristHover >= QuickPanel::MapSlot || VisorPressAccepted(*mgr, *mgr->GetPlayer(0), true)));
     g_wristHover = wristHover;
-    if (!wristActive) g_wristRequests.Reset();
-    if (wrist.selected >= 0) g_wristRequests.Submit(WristVisor::VisorForSlot[wrist.selected], NowSeconds());
-    // Remove the selection press before either legacy or custom bindings see it.
-    if (wrist.consume) WristVisor::ConsumeSelection(snapshot, weapon_hand);
-    // While focused on the wrist, the other hand's primary must not fall through
-    // to a legacy/custom action (such as Morph Ball forcing a visor change).
-    if (wrist.hover >= 0) snapshot.controllers[1u - weapon_hand].primary = false;
+    if (!gameplay) { g_wristRequests.Reset(); g_quickMapUntil = g_quickPauseUntil = 0; }
+    if (selected == QuickPanel::MapSlot) g_quickMapUntil = NowSeconds() + .65;
+    else if (selected == QuickPanel::PauseSlot) g_quickPauseUntil = NowSeconds() + .65;
+    else if (selected >= 0) g_wristRequests.Submit(WristVisor::VisorForSlot[selected], NowSeconds());
+    if (selected >= 0) {
+        PortLog::Write("[quick-panel] selected slot %d\n",selected);
+        g_quickOpen = false;
+    }
+    // Contact owns the pointing hand, including explicitly mapped grip actions.
+    if (wristActive && pointing && wristHover >= 0) {
+        auto& hand = snapshot.controllers[1u - weapon_hand];
+        hand.squeeze_click = false;
+        hand.squeeze_value = hand.squeeze_force = hand.trackpad_force = 0.f;
+        hand.primary = hand.trigger_click = false;
+        hand.trigger_value = 0.f;
+    }
     const uint32_t visor_hand = settings.custom_layout_enabled ? settings.custom_visor_hand : weapon_hand == 1 ? 0u : 1u; // PrimedGun's D-pad hand: the off hand
     OpenXRControllerState left = snapshot.controllers[0];
     OpenXRControllerState right = snapshot.controllers[1];
@@ -645,13 +696,14 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
             const bool holdMode = settings.custom_visor_mode == 1;
             const bool held = ControllerLayout::Pressed(snapshot.controllers, settings.custom_visor_hold, ControllerLayout::Thresholds(settings));
             in.armed = gameplay && hand.connected && settings.custom_visor_mode != 2 &&
-                       (holdMode ? held : (hand.aim_pose.valid && snapshot.head_pose.valid));
+                       (holdMode ? held : (settings.xr_dpad_enabled && hand.aim_pose.valid && snapshot.head_pose.valid));
             if (holdMode) {
                 in.near_head = held;
                 if (!held) g_visor.Reset();
             }
         }
-        if (wrist.hover >= 0 || wrist.consume) { in.armed = false; g_visor.Reset(); }
+        if (wristHover >= 0 && pointing) { in.armed = false; g_visor.Reset(); }
+        if (panelWasOpen) { in.armed = false; g_visor.Reset(); }
         visor = g_visor.Update(in);
     }
     // The snap turn, on the look stick before the visor gesture takes it:
@@ -664,7 +716,7 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         in.connected = hand.connected;
         in.stick_x = hand.thumbstick_x;
         in.near_head = (look_hand == visor_hand && visor.zone) ||
-                       (!settings.custom_layout_enabled && hand.aim_pose.valid && snapshot.head_pose.valid &&
+                       (!settings.custom_layout_enabled && settings.xr_dpad_enabled && hand.aim_pose.valid && snapshot.head_pose.valid &&
                         VisorDpad::HandNearHead(hand.aim_pose.position, snapshot.head_pose.position,
                                                 settings.xr_dpad_head_radius, settings.xr_dpad_head_y_below));
         in.accepting = gameplay && !visor_changing;
@@ -709,19 +761,6 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         hand.thumbstick_y = 0.0f;
     }
 
-    // PrimedGun's one-click height set: the right stick click recenters the
-    // immersive origin on where the head is now (position only, no yaw).
-    // PrimedGun ignores it while the visor gesture is up.
-    {
-        const bool pressed = (settings.custom_layout_enabled
-            ? ControllerLayout::Pressed(snapshot.controllers, settings.custom_height, ControllerLayout::Thresholds(settings))
-            : right.connected && right.thumbstick_click) && !visor.zone;
-        if (pressed && !g_recenter_was_pressed) {
-            OpenXRRequestRecenter();
-        }
-        g_recenter_was_pressed = pressed;
-    }
-
     PADStatus pad{};
     pad.err = PAD_ERR_NONE;
     float turnSpeedScale = 1.0f;
@@ -752,6 +791,10 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         if (bound(settings.custom_visor_left)) pad.button |= PAD_BUTTON_LEFT;
         if (bound(settings.custom_visor_right)) pad.button |= PAD_BUTTON_RIGHT;
     }
+    // A quick-action overlay must never lock the game if its graphics or tracking
+    // are unavailable. Only a finger contacting a button consumes off-hand input.
+    if (gameplay && NowSeconds() < g_quickMapUntil) pad.button |= PAD_TRIGGER_Z;
+    if (gameplay && NowSeconds() < g_quickPauseUntil) pad.button |= PAD_BUTTON_START;
     PADSetVirtualExclusive(0, settings.custom_layout_enabled);
     PADSetVirtualStatus(0, &pad);
 
@@ -763,8 +806,8 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
     g_state.weapon_panel = g_wheel.open;
     g_state.weapon_selected = static_cast<int>(g_wheel.selected);
     g_state.weapon_hand = weapon_hand;
-    g_state.wrist_visible = wristActive;
-    g_state.wrist_hover = wrist.hover;
+    g_state.wrist_visible = wristActive && g_quickOpen;
+    g_state.wrist_hover = wristHover;
     g_state.wrist_owned = wristOwned;
     g_state.visor_zone = visor.zone;
     g_state.visor_direction = static_cast<int>(visor.direction);

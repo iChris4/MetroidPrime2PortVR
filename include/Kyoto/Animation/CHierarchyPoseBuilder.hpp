@@ -43,6 +43,7 @@ public:
   void Insert(const CSegId& id, const CQuaternion& rot);
   void Insert(const CSegId& id, const CVector3f& offset) { mTreeMap[id].SetOffset(offset); }
   CQuaternion GetSegRotation(const CSegId& id) const;
+  CVector3f PortSegOffset(const CSegId& id) const { return mTreeMap[id].GetOffset(); }
   const TLockedToken< CCharLayoutInfo >& CharLayoutInfo() const {
     return mLayoutDesc.ScaledLayout();
   }

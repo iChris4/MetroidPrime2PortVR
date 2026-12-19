@@ -33,6 +33,9 @@
 #include "MetroidPrime/Weapons/GunController/CGunController.hpp"
 #ifdef TARGET_PC
 #include "MetroidPrime/CRumbleManager.hpp"
+#include "vr/vr_view.h"
+#include "vr/vr_settings.h"
+#include "port_log.h"
 #endif
 #include "MetroidPrime/Weapons/WeaponSound.hpp"
 #include "Weapons/CWeaponDescription.hpp"
@@ -229,25 +232,16 @@ void CGunWeapon::Update(float dt, CStateManager& mgr) {
       }
     }
     LoadFxIdle(dt, mgr);
+#ifdef TARGET_PC
+    if (mSuitArmLocked) LoadSuitArm();
+#endif
     if ((mLoadFlags & 0x1f) == 0x1f) {
       CSkinnedModel& model = mSolidModelData->PickAnimatedModel(CModelData::kWM_Normal);
       const bool modelLoaded = model.GetModel()->IsLoaded(mShaderIdx);
 #ifdef TARGET_PC
-      // Port: `AsyncLoadSuitArm` (every `Load`/spawn) clears `mSuitArmModelData` - destroying the
-      // `CModelData` and with it the locked reference to the arm model - and leaves it empty until
-      // `LoadSuitArm` can refill it, which needs `mArmModel` loaded first. The five bits this test
-      // waits on are not reset by that, so right after such a load this test runs against an empty
-      // `optional_object` whose storage holds the destroyed `CModelData`'s stale token: retail reads
-      // it and gets away with it because the console keeps the arm's block mapped, but on the host
-      // that block is freed, and measured with ASan the read is a use-after-free that ends in
-      // `CModel::VerifyCurrentShader` touching a freed `CModel` (and, in a plain build, in
-      // `CModel::FrameDone` walking a shader whose owner is one of those freed models).
-      //
-      // An empty member must not hold the load up: `mSuitArmLocked` is set with it by
-      // `AsyncLoadSuitArm`, and the branch below (`if (mSuitArmLocked) LoadSuitArm();`) is what
-      // refills it - which is also what the stale read effectively said. Every other use of the
-      // member in this file is already guarded by `if (mSuitArmModelData)`.
-      const bool armLoaded = !mSuitArmModelData || mSuitArmModelData->IsLoaded(mCurrentPlayerSuit);
+      // Resource retention can finish before the separately requested suit arm.
+      // Poll it above, then require the actual arm before declaring readiness.
+      const bool armLoaded = mSuitArmModelData && mSuitArmModelData->IsLoaded(mCurrentPlayerSuit);
 #else
       const bool armLoaded = mSuitArmModelData->IsLoaded(mCurrentPlayerSuit);
 #endif
@@ -259,6 +253,17 @@ void CGunWeapon::Update(float dt, CStateManager& mgr) {
   if (!mgr.IsMultiplayer()) {
     mCurrentPlayerSuit = GetPlayer(mgr)->GetPlayerState()->GetCurrentSuitRaw();
   }
+#ifdef TARGET_PC
+  const float factor=PortVr::VrImmersive() ? .9f*PortVr::GetVrSettings().arm_cannon_scale:1.f;
+  const auto scale=mScale*factor;
+  if(mSolidModelData)mSolidModelData->SetScale(scale);
+  if(mHoloModelData)mHoloModelData->SetScale(scale);
+  if(mSuitArmModelData)mSuitArmModelData->SetScale(scale);
+  if(mPortResidencyStarted && mSuitArmModelData && mPortResidentArm!=mArmModel.GetRef()) {
+    PortPinResource(mArmModel);mPortResidentArm=mArmModel.GetRef();
+  }
+#endif
+
 }
 
 void CGunWeapon::PostRenderGunFx(const CStateManager& mgr, const CTransform4f& xf) {
@@ -328,6 +333,22 @@ void CGunWeapon::ActivateCharge(bool enable, bool resetEffect) {
   }
 }
 
+#ifdef TARGET_PC
+template<class DrawArm>
+static void PortDrawFadedCannonArm(const CTransform4f& elbow,const CModelFlags& flags,DrawArm draw) {
+  if(!PortVr::VrImmersive()){draw(flags);return;}
+  const float width=.08f*PortVr::GetVrSettings().world_scale;
+  const auto forward=elbow.GetForward().AsNormalized(),normal=forward/width;
+  const auto start=elbow.GetTranslation()-forward*width;
+  const auto& view=CGraphics::GetViewMatrix();
+  f32 plane[4]={CVector3f::Dot(view.GetColumn(kDX),normal),CVector3f::Dot(view.GetColumn(kDZ),normal),
+      -CVector3f::Dot(view.GetColumn(kDY),normal),CVector3f::Dot(normal,view.GetTranslation()-start)-1.f};
+  struct Reset{~Reset(){GXSetClipPlane(GX_FALSE,nullptr);}}reset;
+  GXSetClipPlane(GX_TRUE,plane);draw(flags);plane[3]+=1.f;GXSetClipPlaneFade(plane);
+  draw(CModelFlags::AlphaBlended(flags.GetColor()).DepthCompareUpdate(true,false).UseShaderSet(flags.GetShaderSet()));
+}
+#endif
+
 void CGunWeapon::Draw(bool drawSuitArm, int playerIndex, const CStateManager& mgr,
                       const CTransform4f& xf, const CModelFlags& flags,
                       const CActorLights* lights) const {
@@ -344,7 +365,11 @@ void CGunWeapon::Draw(bool drawSuitArm, int playerIndex, const CStateManager& mg
     DrawHologram(mgr, xf, flags);
   }
   if (drawSuitArm && mSuitArmModelData) {
+#ifdef TARGET_PC
+    PortDrawFadedCannonArm(armXf,flags.UseShaderSet(mCurrentPlayerSuit),[&](const CModelFlags& pass) { mSuitArmModelData->Render(mgr,armXf,lights,pass); });
+#else
     mSuitArmModelData->Render(mgr, armXf, lights, flags.UseShaderSet(mCurrentPlayerSuit));
+#endif
   }
   CSkinnedModel::ClearPointGeneratorFunc();
   if (mRainSplashGenerator && mRainSplashGenerator->IsRaining()) {
@@ -384,7 +409,11 @@ void CGunWeapon::PortDrawHologramTransition(const CStateManager& mgr, const CTra
   if (mSuitArmModelData) {
     const CTransform4f arm =
         xf * mSolidModelData->GetScaledLocatorTransform(rstl::string_l(skElbowLocator));
+#ifdef TARGET_PC
+    PortDrawFadedCannonArm(arm,flags.UseShaderSet(mCurrentPlayerSuit),[&](const CModelFlags& pass) { mSuitArmModelData->Render(mgr,arm,lights,pass); });
+#else
     mSuitArmModelData->Render(mgr, arm, lights, flags.UseShaderSet(mCurrentPlayerSuit));
+#endif
   }
 }
 #endif
@@ -974,3 +1003,37 @@ CPlayer* CGunWeapon::GetPlayer(CStateManager& mgr) const {
 CPlayer* CGunWeapon::GetPlayerFromAll(CStateManager& mgr) const {
   return TCastToPtr< CPlayer >(mgr.ObjectById(mPlayerId));
 }
+
+#ifdef TARGET_PC
+void CGunWeapon::PortPinResource(const CToken& token) {
+  if(!token.HasReference())return;
+  for(const auto& held:mPortResidentResources)if(held.GetRef()==token.GetRef())return;
+  mPortResidentResources.push_back(token);auto& held=mPortResidentResources.back();held.Lock();
+  if(held.GetReferenceType()=='CMDL')mPortResidentModelsPending.push_back(held);
+  mPortResidencyReady=false;
+}
+void CGunWeapon::PortKeepResourcesResident() {
+  if (!mResourcesAllocated) return;
+  if(!mPortResidencyStarted){
+    mPortResidencyStarted=true;
+    for(const auto& token:mDeps)PortPinResource(token);
+    if(mGunCharacter)PortPinResource(*mGunCharacter);
+    PortPinResource(mXferEffect);
+    for(const auto& token:mMuzzleEffects)PortPinResource(token);
+    for(const auto& token:mWeapons)PortPinResource(token);
+    for(const auto& token:mFrozenEffects)PortPinResource(token);
+  }
+  if(mPortResidencyReady)return;
+  for(size_t i=0;i<mPortResidentModelsPending.size();){
+    if(!mPortResidentModelsPending[i].IsLoaded()){++i;continue;}
+    TToken<CModel> model(mPortResidentModelsPending[i]);
+    for(int set=0;set<model->GetNumMaterialSets();++set)
+      for(const auto& texture:model->PortMaterialTextures(set))PortPinResource(texture);
+    mPortResidentModelsPending.erase(mPortResidentModelsPending.begin()+i);
+  }
+  if(!mPortResidentModelsPending.empty())return;
+  for(const auto& held:mPortResidentResources)if(!held.IsLoaded())return;
+  mPortResidencyReady=true;
+  PortLog::Write("[weapon-residency] beam %d ready: %zu resources retained\n",int(mBeamId),mPortResidentResources.size());
+}
+#endif

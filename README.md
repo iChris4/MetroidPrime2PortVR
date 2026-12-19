@@ -20,8 +20,9 @@ package or release built from it.
 - Apple Vision Pro (visionOS 26+, Metal) with PlayStation VR2 Sense controllers or a gamepad; see [docs/VISIONOS.md](docs/VISIONOS.md).
 - Room-scale movement with a modern VR control scheme, snap or smooth turning.
 - 6DOF arm cannon tracking for aiming, grapple, lock-on and left-handed play.
-- One-click height calibration and adjustable cannon position and rotation.
-- Beam wheel and visor gestures configurations.
+- Tracked offhand arm with animated fingers, cannon support grips and two-hand aiming.
+- Height calibration, independent arm alignment and shared arm/cannon size controls.
+- Beam wheel, floating visor/map/pause quick panel and optional visor gestures.
 - 3D map, pause screens and message boxes in the headset.
 - In-headset settings for controls, calibration, graphics, and more.
 
@@ -37,8 +38,9 @@ package or release built from it.
 3. On PC, set your headset's OpenXR runtime as active and keep **Enable VR** on in **Port Config**.
    Press **Play**.
 4. Check the **Layout** tab for the controller bindings.
-5. In game, click the right stick to set your height. Click the left stick to open or close the VR
-   menu.
+5. In game, tap the right stick to open the six-button quick panel. Touch a button with your
+   other hand to choose a visor, open the map or pause. Hold the right stick to calibrate height.
+   Click the left stick to open or close the VR menu. Custom controller layouts can reassign these.
 6. Use **Calibration** to place the arm cannon. **Cannon Textures** applies textures you import to
    the cannon.
 7. Use **Save Settings** after changing launcher options. **Play** also saves pending changes.
@@ -47,6 +49,18 @@ To bring over your VR settings from PrimedGun v2 (Metroid Prime) or from PrimedG
 **Import PrimedGun Settings** in the launcher. Memory cards are not transferred by the launcher; the
 game can share or mirror a Dolphin or PrimeHack card itself (in game, F1 > System > Memory card, PC
 only).
+
+## Offhand and cannon support
+
+The offhand uses Echoes' own Varia, Dark or Light Suit arm, with controller-driven finger poses.
+Hold grip near the underside or top of the cannon to support it; release grip to detach.
+The support hand also steers two-hand aiming while attached. Aim the offhand at grapple points;
+combat and grapple hover markers remain independent.
+
+Use **Calibration** in the launcher or VR menu to align the offhand, adjust shoulder height and
+set the shared arm/cannon size. The Samus cannon preset is the default; the Traditional preset
+remains available. Visor gestures are optional and disabled by default; the quick panel replaces
+the old wrist selector.
 
 ## Supported discs and saves
 

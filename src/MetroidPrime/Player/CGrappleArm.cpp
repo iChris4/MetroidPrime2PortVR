@@ -32,6 +32,13 @@
 #include "MetroidPrime/Player/CPlayerGun.hpp"
 #include "port_overlay.h"
 #include "vr/vr_model_mirror.h"
+#include "vr/vr_settings.h"
+#include "Kyoto/Animation/CCharLayoutInfo.hpp"
+#include "Kyoto/Animation/CSkinRules.hpp"
+#include <dolphin/gx/GXExtra.h>
+#include <limits>
+#include <cmath>
+#include "vr/vr_view.h"
 #include "port_third_person.h"
 #endif
 
@@ -64,6 +71,47 @@ enum EArmPASState { kAPS_Fidget = 10, kAPS_Grapple = 11 };
 static const ushort kFireSfx[] = {SFXsam_b_grapfire_00_oneshot, SFXsa2_b_grapfire_00_oneshot};
 static const ushort kLoopSfx[] = {SFXsam_b_grap_lp_00_looped, SFXsa2_b_grap_lp_00_looped};
 static const ushort kSwooshSfx[] = {SFXsam_b_swing_00_oneshot, SFXsam_b_swing_00_oneshot};
+
+#ifdef TARGET_PC
+namespace {
+template<class Draw>
+void PortDrawGrappleFade(const CModelData& model, const CTransform4f& xf,
+                         const CModelFlags& flags, Draw draw) {
+  if (!PortVr::VrImmersive()) { draw(flags); return; }
+  const auto* anim=model.GetAnimationData();
+  if (!anim) { draw(flags); return; }
+  anim->SetupRender();
+  const auto& layout=*anim->GetCharLayoutInfo();
+  const auto elbow=layout.GetSegIdFromString(rstl::string_l("L_elbow"));
+  const auto wrist=layout.GetSegIdFromString(rstl::string_l("L_wrist"));
+  const auto& pose=anim->PortPresentedPose();
+  if (!layout.ContainsSegment(elbow)||!layout.ContainsSegment(wrist)) { draw(flags); return; }
+  const auto scale=model.GetScale();
+  const auto toWorld=xf*CTransform4f::Scale(scale.GetX(),scale.GetY(),scale.GetZ());
+  const auto elbowWorld=toWorld*pose.GetOffset(elbow);
+  const auto axis=toWorld*pose.GetOffset(wrist)-elbowWorld;
+  if(axis.MagSquared()<1.e-8f){draw(flags);return;}
+  const auto& skin=**anim->GetModelData();
+  auto storage=skin.MakeStorage(false);
+  skin.StoreCalculation(storage,&pose);
+  float first=std::numeric_limits<float>::infinity();
+  for(int i=0;i<skin.GetSkinRules()->GetNumPoints();++i)
+    first=std::min(first,CVector3f::Dot(toWorld*skin.GetSkinnedPosition(storage.GetWorkspace(),i)-elbowWorld,axis)/axis.MagSquared());
+  if(!std::isfinite(first)){draw(flags);return;}
+  const float end=std::min(.85f,std::max(.35f,first+.45f));
+  const auto normal=axis*(1.f/(std::max(.15f,end-first)*axis.MagSquared()));
+  const auto start=elbowWorld+axis*first;
+  const auto& view=CGraphics::GetViewMatrix();
+  f32 plane[4]={CVector3f::Dot(view.GetColumn(kDX),normal),CVector3f::Dot(view.GetColumn(kDZ),normal),
+    -CVector3f::Dot(view.GetColumn(kDY),normal),CVector3f::Dot(normal,view.GetTranslation()-start)-1.f};
+  struct Reset {~Reset(){GXSetClipPlane(GX_FALSE,nullptr);}} reset;
+  GXSetClipPlane(GX_TRUE,plane);draw(flags);
+  CSkinnedModel::ClearPointGeneratorFunc();
+  plane[3]+=1.f;GXSetClipPlaneFade(plane);
+  draw(CModelFlags::AlphaBlended(flags.GetColor()).DepthCompareUpdate(true,false).UseShaderSet(flags.GetShaderSet()));
+}
+}
+#endif
 
 CGrappleArm::CGrappleArm(const CVector3f& scale, TUniqueId playerId, bool multiplayer)
 : CEntity(kInvalidUniqueId, CEntity::NullEntityInfo, rstl::string_l("SamusArm"), 0)
@@ -235,7 +283,12 @@ void CGrappleArm::Render(const CStateManager& mgr, const CVector3f& pos, const C
   if (mRainSplashGenerator.get() && mRainSplashGenerator->IsRaining()) {
     CSkinnedModel::SetPointGeneratorFunc(mRainSplashGenerator.get(), PointGenerator);
   }
+#ifdef TARGET_PC
+  PortDrawGrappleFade(*mArmModel,xf,flags.UseShaderSet(shaderSet),
+      [&](const CModelFlags& pass){mArmModel->Render(mgr,xf,lights,pass);});
+#else
   mArmModel->Render(mgr, xf, lights, flags.UseShaderSet(shaderSet));
+#endif
   if (mRainSplashGenerator.get() && mRainSplashGenerator->IsRaining()) {
     CSkinnedModel::ClearPointGeneratorFunc();
     mRainSplashGenerator->Draw(xf);
@@ -373,6 +426,12 @@ void CGrappleArm::Update(float dt, CStateManager& mgr) {
       mArmModel->AnimationData()->SetSkinnedModel(skinnedModel);
     }
   }
+  // Apply authored scale after suit/gear reloads; never compound it each tick.
+#ifdef TARGET_PC
+  const auto scale = mScale * (PortVr::VrImmersive() ? .85f * PortVr::GetVrSettings().arm_cannon_scale : 1.f);
+  if (mArmModel) mArmModel->SetScale(scale);
+  mGrappleGearModel.SetScale(scale);
+#endif
   if (mStateFlags == 0) {
     return;
   }

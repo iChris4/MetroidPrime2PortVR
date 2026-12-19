@@ -102,3 +102,49 @@ load-bearing: it maps MEM1 and sets the arena bounds. Without it `OSGetArenaLo/H
   `cmake --build build-port-link --target metroid_prime2_port`. `MP_SDK_HEADERS_ONLY=ON` (the CMake
   default) compiles against Aurora's headers without linking Aurora.
 - `tools/probe_sources.sh` syntax-checks every source without a configure (`-v` prints errors).
+
+
+## Echoes offhand port (December 2026)
+
+Ported PrimedGun commits `cf6aa1c63` through `6dd391ab9` on top of Echoes
+`c320ca1a0a51`. Includes controller-driven native arms/fingers, adaptive shoulder
+and elbow placement, support grips, two-hand aiming, the six-button quick panel,
+height calibration persistence, arm sizing, resource residency and scan-safe
+hand/panel rendering. Echoes' map-world custom binding and existing VR fixes remain.
+
+Echoes uses linear poses, a shared grapple skeleton and Varia/Dark/Light suit skins,
+so the port builds native linear poses and swaps native CMDL/CSKR resources rather
+than importing Prime 1 character indices or skeleton assets. The arm fade is a
+render-only pose override. Gameplay poses, grapple forces and collision shapes stay
+native. Boundary repairs require the retail fingerprint and compatible matrix banks;
+unsafe cross-bank boundaries (including the Dark Suit's) retain their native mesh.
+Existing shader configuration bits remain in place; fade uses a spare padding bit.
+
+Validation: Windows OpenXR build, port regression tests, GX/graphics recording tests,
+and isolated landing-site runs with all three suits, reach assertions and quick-panel
+screenshots. Synthetic reach checks keep the tracked wrist within 1 mm. No disc assets
+or smoke screenshots are committed. Real controller/headset use, active grappling and
+Quest execution still require playtesting; no APK was built for this port.
+
+
+### Closed fingers and PC performance follow-up
+
+Echoes' three-joint fingers now split the imported middle bend 65/35 across the
+middle/tip phalanges. The total curl stays unchanged, rather than leaving tips rigid
+or adding a third full bend. Thumb tip motion retains the existing 60% coupling.
+Native cannon-support animation blending still applies to every joint.
+
+Removed an unused per-tick animation evaluation on the visible rig, retained its
+joint workspace, reused the two render poses, and stopped advancing the native
+support animation while the hand is free. The last change resumes immediately for
+grip/attachment or a support blend in progress.
+
+PC measurements: isolated landing-site runs, D3D12 desktop, warm cache, one fixed
+simulation tick per uncapped rendered frame, 1,800 updates. The original offhand-on
+runs took 10.8 s of gameplay versus 10.2 s off (~6% overhead). Optimized runs remained
+within a similar range; these measurements do not establish a significant FPS gain,
+nor measure headset frame pacing. The user's PC VR log reports 3,664 pipelines ready
+at 5.0 s with 13,780 Dawn hits / zero misses, and low GPU-memory use. Shader compilation
+can explain initial startup hitches, but is not evidence for a sustained slowdown.
+A headset before/after frame-time comparison is still required to explain a larger
+reported PC VR regression. No resolution, pacing or visual-quality settings changed.

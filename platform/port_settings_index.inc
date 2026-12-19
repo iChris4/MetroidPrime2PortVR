@@ -305,3 +305,5 @@
 {"Debug", "", "Audio backends", "Streamed audio (music/movies)", "audio music movies streams toggle mute"},
 {"Debug", "", "Audio backends", "MusyX audio (effects/streams)", "audio musyx effects samples mute"},
 {"Debug", "", "Audio backends > Sounds playing", "Freeze list", "audio voices samples freeze hold list"},
+
+{"Debug", "", "Rendering", "Equip suit", "Varia Dark Light offhand arm suit preview"},

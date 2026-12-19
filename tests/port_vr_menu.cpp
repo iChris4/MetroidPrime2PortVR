@@ -41,6 +41,10 @@ uint32_t At(const Pixels& pixels, int x, int y) { return pixels[static_cast<size
 
 class RecordingActions final : public Actions {
 public:
+  int heightCalibrations = 0;
+  int chosenSuit = -1;
+  void SetSuit(int choice) override { chosenSuit = choice; }
+  void CalibrateHeight() override { ++heightCalibrations; }
   void SaveSettings() override { ++saves; }
   void ExitGame() override { ++exits; }
   int StateSlot() const override { return slot; }
@@ -104,7 +108,41 @@ const float kPageY = static_cast<float>(kPageButtonY) + 14.0f;
 const float kPreviousX = static_cast<float>(kPreviousButtonX) + 100.0f;
 const float kNextX = static_cast<float>(kNextButtonX) + 100.0f;
 
+void TestActiveLayout() {
+  Check(LayoutHelp(PortVrSettings{})[2].empty(), "bottom height instruction is removed");
+  PortVrSettings v{};
+  State state{}; View view{};
+  const auto original=ViewKey(state,v,view,false);
+  Check(LayoutLines(v)[6]=="LOCK/GRAPPLE: L TRIGGER", "default grapple control");
+  v.use_right_hand=false;
+  Check(LayoutLines(v)[6]=="LOCK/GRAPPLE: R TRIGGER" && LayoutLines(v)[10]=="SHOOT: L TRIGGER",
+        "standard controls follow weapon handedness");
+  Check(LayoutHelp(v)[0].find("R STICK")!=std::string::npos,
+        "standard quick panel stays on physical right stick");
+  v.custom_layout_enabled=true; v.custom_label_profile=3;
+  v.custom_lock=20; v.custom_shoot=1; v.custom_height=7;
+  v.custom_move_hand=1; v.custom_look_hand=0;
+  v.custom_menu_long_press=true; v.custom_menu_hold_seconds=1.25f;
+  auto lines=LayoutLines(v);
+  Check(lines[0]=="MOVE: R STICK" && lines[8]=="LOOK/TURN: L STICK", "custom movement hands");
+  Check(lines[6]=="LOCK/GRAPPLE: R GRIP" && lines[10]=="SHOOT: L SQUARE",
+        "custom physical inputs and controller labels are preserved in left-handed mode");
+  Check(lines[4].find("1.25S")!=std::string::npos, "menu guide shows configured hold duration");
+  Check(LayoutHelp(v)[0].find("L TOUCHPAD")!=std::string::npos, "panel help follows remapped input");
+  v.custom_height=0;
+  Check(LayoutHelp(v)[0].find("UNASSIGNED")!=std::string::npos, "unassigned panel is explained");
+  Check(original!=ViewKey(state,v,view,false), "guide invalidates on settings changes");
+  const auto before=ViewKey(state,v,view,false);v.custom_lock=3;
+  Check(before!=ViewKey(state,v,view,false), "binding edits refresh the visible guide immediately");
+}
+
 void TestImage() {
+  // A mixed-case help sentence must render its letters, not just punctuation.
+  Pixels lower(1024 * 32, 0), upper(1024 * 32, 0);
+  DrawString(lower, 1024, 32, "click right stick for visors/map - hold to reset height", 0, 0, 2, 0xffffffffu);
+  DrawString(upper, 1024, 32, "CLICK RIGHT STICK FOR VISORS/MAP - HOLD TO RESET HEIGHT", 0, 0, 2, 0xffffffffu);
+  Check(lower == upper && lower[2] != 0, "sentence-case help renders all letters");
+
   const State state{};
   const PortVrSettings settings{};
   const Pixels pixels = BuildPixels(state, settings, View{}, false);
@@ -127,6 +165,25 @@ void TestImage() {
     lime = At(pixels, x, 175) == 0xFF40F0E0u;
   }
   Check(lime, "layout help line");
+  bool grappleText = false;
+  for (int y = 466; y < 480; ++y)
+    for (int x = 80; x < 950; ++x)
+      grappleText |= At(pixels, x, y) == 0xFF40F0E0u;
+  Check(grappleText, "grapple instructions are visible below the controls");
+  if (const char* preview = std::getenv("MP_VR_MENU_PREVIEW")) {
+    FILE* file = std::fopen(preview, "wb");
+    Check(file != nullptr, "open menu preview");
+    std::fprintf(file, "P6\n%d %d\n255\n", kWidth, kMenuHeight);
+    for (int y = 0; y < kMenuHeight; ++y)
+      for (int x = 0; x < kWidth; ++x) {
+        const auto color = At(pixels,x,y);
+        std::fputc(color & 255, file);
+        std::fputc((color >> 8) & 255, file);
+        std::fputc((color >> 16) & 255, file);
+      }
+    std::fclose(file);
+  }
+
   // The sprite strip: nothing between the canvas and it, the laser block and the dot.
   Check(At(pixels, 1, 515) == 0u, "gap below the canvas");
   Check(At(pixels, kLaserRect.x, kLaserRect.y) == kPointerColor &&
@@ -151,10 +208,13 @@ void TestImage() {
         "page 1 buttons");
   calibration.calibration_page = 1;
   const Pixels second = BuildPixels(calibration, settings, View{}, false);
-  Check(accent(second, kPreviousButtonX) == 0x80FFB030u && accent(second, kNextButtonX) == 0xD0100804u,
+  Check(accent(second, kPreviousButtonX) == 0x80FFB030u && accent(second, kNextButtonX) == 0x80FFB030u,
         "page 2 buttons");
   Check(ViewKey(calibration, settings, View{}, false) != ViewKey(State{calibration.tab}, settings, View{}, false),
         "page in the key");
+  calibration.calibration_page = 2;
+  const Pixels third = BuildPixels(calibration, settings, View{}, false);
+  Check(accent(third, kPreviousButtonX) == 0x80FFB030u && accent(third, kNextButtonX) == 0xD0100804u, "page 3 buttons");
   // Tabs without pages have no buttons.
   State movement{};
   movement.tab = kMovementTab;
@@ -228,26 +288,31 @@ void TestClicks() {
   Click(s, v, view, kNextX, kPageY, now, actions);
   Check(s.calibration_page == 1 && s.reset_confirm == kNoReset, "next page");
   Click(s, v, view, kNextX, kPageY, now, actions);
-  Check(s.calibration_page == 1, "no page after the last");
+  Check(s.calibration_page == 2, "third calibration page");
+  Click(s, v, view, kNextX, kPageY, now, actions);
+  Check(s.calibration_page == 2, "no page after the last");
   Click(s, v, view, 512.0f, kPageY, now, actions);
-  Check(s.calibration_page == 1, "the page number is not a button");
+  Check(s.calibration_page == 2, "the page number is not a button");
+  Click(s, v, view, kPreviousX, kPageY, now, actions);
+  Click(s,v,view,kLabelX,RowY(kCalibrationTab,7),now,actions);
+  Check(Near(v.model_offset_y,-.15f)&&Near(v.rot_offset_y,0.f)&&Near(v.rot_offset_z,0.f), "traditional preset retains legacy alignment");
   // SAMUS ARM PRESET is on page 2.
-  Click(s, v, view, kLabelX, RowY(kCalibrationTab, 9), now, actions);
+  Click(s, v, view, kLabelX, RowY(kCalibrationTab, 8), now, actions);
   Check(Near(v.model_offset_y, -0.3f) && Near(v.rot_offset_y, 20.0f) && Near(v.rot_offset_z, -90.0f),
         "Samus arm preset");
 
   // RESET CALIBRATION takes two clicks within six seconds.
-  Click(s, v, view, kLabelX, RowY(kCalibrationTab, 7), now, actions);
+  Click(s, v, view, kLabelX, RowY(kCalibrationTab, 11), now, actions);
   Check(s.reset_confirm == kResetCalibration && Near(v.rot_offset_z, -90.0f), "reset armed");
   now += 7.0;
   Refresh(s, now);
   Check(s.reset_confirm == kNoReset, "confirmation expires");
-  Click(s, v, view, kLabelX, RowY(kCalibrationTab, 7), now, actions);
-  Click(s, v, view, kLabelX, RowY(kCalibrationTab, 7), now + 1.0, actions);
-  Check(s.reset_confirm == kNoReset && Near(v.rot_offset_z, 0.0f) && Near(v.model_offset_y, -0.15f),
+  Click(s, v, view, kLabelX, RowY(kCalibrationTab, 11), now, actions);
+  Click(s, v, view, kLabelX, RowY(kCalibrationTab, 11), now + 1.0, actions);
+  Check(s.reset_confirm == kNoReset && Near(v.rot_offset_z, -90.0f) && Near(v.rot_offset_y, 20.0f) && Near(v.model_offset_y, -0.30f),
         "reset confirmed");
   // DETACH VR MENU FROM HAND.
-  Click(s, v, view, kLabelX, RowY(kCalibrationTab, 10), now, actions);
+  Click(s, v, view, kLabelX, RowY(kCalibrationTab, 9), now, actions);
   Check(v.vr_menu_floating, "detach toggle");
   // PREVIOUS goes back to page 1.
   Click(s, v, view, kPreviousX, kPageY, now, actions);
@@ -275,10 +340,11 @@ void TestClicks() {
   Click(s, v, view, kLabelX, RowY(kControlTab, 2), now, actions);
   Check(v.rumble_hand == RumbleHand::Split, "rumble cycles back to split");
   v.rumble_hand = RumbleHand::Both;
-  // The control tab's second page: VISOR GESTURE, then back.
+  Check(!v.xr_dpad_enabled, "near-head visor selection defaults off");
+  // The control tab's second page: optional near-head gesture, then back.
   Click(s, v, view, kNextX, kPageY, now, actions);
   Click(s, v, view, kLabelX, RowY(kControlTab, 2), now, actions);
-  Check(s.control_page == 1 && !v.xr_dpad_enabled, "visor gesture on control page 2");
+  Check(s.control_page == 1 && v.xr_dpad_enabled, "visor gesture on control page 2");
   Click(s, v, view, kPreviousX, kPageY, now, actions);
   Check(s.control_page == 0, "control page 1 again");
   // Movement: SNAP TURN ANGLE steps through PrimedGun's choices.
@@ -354,7 +420,7 @@ void TestConfig() {
   Check(!has(quest, PortItem::MirrorView) && has(quest, PortItem::Foveation) &&
             has(quest, PortItem::PerformanceLevel) && has(quest, PortItem::DirectPresent),
         "Quest rows");
-  Check(PageCount(kPortConfigTab, pc) == 3 && PageCount(kPortConfigTab, quest) == 3, "three pages");
+  Check(PageCount(kPortConfigTab, pc) == 3 && PageCount(kPortConfigTab, quest) == 3, "PC and Quest config pages");
 
   State s{};
   Click(s, v, pc, TabX(kPortConfigTab), kTabY, now, actions);
@@ -433,7 +499,7 @@ void TestConfig() {
   Check(v.floating_hud && BuildRows(s, v, pc)[11].label == std::string("FLOATING HUD") &&
             BuildRows(s, v, pc)[11].value == "ON",
         "floating HUD switch");
-  // Page 3: crosshair, wristband and reset.
+  // Page 3: crosshair, tracked arm and reset.
   Click(s, v, pc, kNextX, kPageY, now, actions);
   Check(s.port_page == 2 && ItemCount(s, pc) == 3, "config page 3");
   Check(v.crosshair && BuildRows(s, v, pc)[0].label == std::string("CROSSHAIR") &&
@@ -441,16 +507,42 @@ void TestConfig() {
         "the crosshair shows by default");
   Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 0), now, actions);
   Check(!v.crosshair && BuildRows(s, v, pc)[0].value == "OFF", "crosshair switch");
-  Check(!v.wrist_visor_enabled, "wristband is opt-in");
+  Check(v.offhand_arm, "tracked arm is enabled by default");
   Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 1), now, actions);
-  Check(v.wrist_visor_enabled, "headset wristband toggle works");
+  Check(!v.offhand_arm && BuildRows(s, v, pc)[1].value == "OFF", "tracked arm toggle");
+  s.tab = kCalibrationTab;
+  s.calibration_page = 2;
+  for (uint32_t row = 1; row <= 6; ++row) {
+    Check(RowIsNumeric(s, pc, row), "offhand alignment has numeric controls");
+    s.selected = row;
+    Adjust(s, v, pc, -1);
+  }
+  Check(Near(v.offhand_offset_x, -.031f) && Near(v.offhand_offset_y, -.026f) &&
+            Near(v.offhand_offset_z, .089f), "offhand position steps by one millimetre");
+  Check(Near(v.offhand_pitch, -1.f) && Near(v.offhand_yaw, 179.f) && Near(v.offhand_roll, -1.f),
+        "offhand rotations step by one degree");
+  Check(BuildRows(s, v, pc)[2].label == std::string("OFF-HAND FORWARD/BACK") &&
+            BuildRows(s, v, pc)[2].value == "-26 mm", "offhand position shows physical millimetres");
+  s.selected = 7;
+  Adjust(s, v, pc, 1);
+  Check(Near(v.offhand_shoulder_up, .001f), "shoulder can be raised in millimetres");
+  s.selected = 1;
+  v.offhand_offset_x = 1.f;
+  Adjust(s, v, pc, 1);
+  Check(Near(v.offhand_offset_x, 1.f), "offhand position clamps to its file limit");
+  s.selected = 5;
+  v.offhand_yaw = -180.f;
+  Adjust(s, v, pc, -1);
+  Check(Near(v.offhand_yaw, -180.f), "offhand rotation clamps to its file limit");
+  s.tab = kPortConfigTab;
   Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 2), now, actions);
   Check(s.reset_confirm == kResetPortConfig && Near(v.render_scale, kVrRenderScaleMax), "reset config armed");
   Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 2), now, actions);
   Check(Near(v.render_scale, PortVrSettings{}.render_scale) && v.display_refresh_rate == 0.0f &&
             v.remove_cinematic_bars && v.look_to_lock_on && v.look_to_grapple && !v.look_lock_no_camera_turn &&
             !v.wrist_visor_enabled && Near(v.wrist_pitch, PortVrSettings{}.wrist_pitch) && v.cannon_targeting && v.room_scale && v.message_box_immersive && !v.floating_hud &&
-            v.crosshair && Near(v.metroid_hud_size, 2.0f),
+            v.crosshair && v.offhand_arm && Near(v.offhand_yaw, 180.f) &&
+            Near(v.offhand_shoulder_up, 0.f) && Near(v.offhand_offset_y, -.025f) && Near(v.offhand_offset_x, -.03f) && Near(v.metroid_hud_size, 2.0f),
         "reset config");
 
   // Apple Vision Pro: Joy-Cons that aim with the hands, on the last page before the reset.
@@ -496,6 +588,18 @@ void TestDebug() {
   State s{};
   Click(s, v, view, TabX(kDebugTab), kTabY, now, actions);
   Check(s.tab == kDebugTab && ItemCount(s, view) == kDebugItems, "debug tab");
+  Check(BuildRows(s,v,view)[13].value=="NO GAME","suit selector is disabled without a game");
+  Click(s,v,view,kLabelX,RowY(kDebugTab,13),now,actions);
+  Check(actions.chosenSuit==-1,"suit action requires a running game");
+  view.in_game=true;
+  view.suit_choice=0;
+  Check(BuildRows(s,v,view)[13].value=="Varia","suit row shows the equipped suit");
+  Click(s,v,view,kLabelX,RowY(kDebugTab,13),now,actions);
+  Check(actions.chosenSuit==1,"suit action cycles to Dark");
+  view.suit_choice=2;
+  Click(s,v,view,kLabelX,RowY(kDebugTab,13),now,actions);
+  Check(actions.chosenSuit==0,"Light suit wraps to Varia");
+  view.in_game=false;
   // No game: the cheats say so and do nothing.
   Check(BuildRows(s, v, view)[0].value == "NO GAME", "no game");
   Click(s, v, view, kLabelX, RowY(kDebugTab, 0), now, actions);
@@ -1066,6 +1170,7 @@ void TestLiveSettings() {
 
 int main() {
   TestLiveSettings();
+  TestActiveLayout();
   TestImage();
   TestRows();
   TestClicks();

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "port_cannon_repair.h"
+#include "port_offhand_repair.h"
+#include "port_env.h"
 #include "vr/vr_settings.h"
 #include "Kyoto/CResFactory.hpp"
 #include "Kyoto/Streams/CMemoryInStream.hpp"
@@ -7,10 +9,12 @@
 
 namespace PortCannonRepair {
 const Resource* FindForGame(uint32_t id) {
-  if (!IsResource(id) || !PortVr::GetVrSettings().enabled || gpResourceFactory == nullptr)
+  if ((!IsResource(id) && !PortOffhandRepair::IsResource(id)) ||
+      (!PortVr::GetVrSettings().enabled && !port::EnvFlag("MP_SMOKE_CANNON_REPAIR")) || gpResourceFactory == nullptr)
     return nullptr;
   auto& loader = gpResourceFactory->GetResLoader();
-  return Find(id, [&loader](uint32_t asset, std::vector<uint8_t>& bytes) {
+  const auto repair=PortOffhandRepair::IsResource(id) ? &PortOffhandRepair::Find:&Find;
+  return repair(id, [&loader](uint32_t asset, std::vector<uint8_t>& bytes) {
     const SObjectTag tag(loader.GetResourceTypeById(asset), asset);
     if (!loader.ResourceExists(tag)) return false;
     const bool compressed = loader.GetResourceCompression(tag) == CResLoader::kCompressionType_Compressed;

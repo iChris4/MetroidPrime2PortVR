@@ -44,8 +44,10 @@ CTransform4f VrHeadFacingTransform(const CTransform4f& cameraXf) noexcept;
 
 // The head's gaze in the world, as the eyes see it: from the head's position
 // (the game camera plus the head's offset from the tracking base) along its
-// forward, lean back included. False when not immersive or the head is unknown.
-bool VrHeadGaze(const CTransform4f& cameraXf, CVector3f& origin, CVector3f& direction) noexcept;
+// forward, lean back included. Optional up receives the same tracked rotation.
+// False when not immersive or the head is unknown.
+bool VrHeadGaze(const CTransform4f& cameraXf, CVector3f& origin, CVector3f& direction,
+                CVector3f* up = nullptr) noexcept;
 
 // The eyes' facing in the world, as VrHeadGaze sees it (lean back included),
 // kept upright: `cameraXf`'s rotation with the head's yaw and pitch composed
@@ -154,6 +156,8 @@ bool VrHideHelmet() noexcept;
 void VrNoteGameMenu(bool open) noexcept;
 // The note, for the frame's game mode (main.cpp: Paused).
 bool VrGameMenuOpen() noexcept;
+// Changes on both entry and exit, including when simulation updates are paused.
+unsigned VrGameMenuGeneration() noexcept;
 // The noted menu is shown in the immersive view: the headset runs and the
 // policy would show a Paused frame immersively (vr_game_menu_screen_enabled
 // off). The world then keeps being drawn under the pause blur, as for a box.
@@ -232,7 +236,13 @@ bool VrBeamWheelHoverDirection(int& x, int& y) noexcept;
 
 // Uncalibrated tracking-space point to world space, shared by wrist UI geometry.
 CTransform4f VrTrackingToWorldTransform(const CPlayer& player, const CTransform4f& cameraXf) noexcept;
+// Tracking frame for head-following UI: uses the same tick and complete camera
+// basis as drawing, cancelling game locomotion bob without smoothing the world.
+CTransform4f VrHeadFollowingTrackingToWorld(const CPlayer& player, const CTransform4f& camera) noexcept;
 void VrWristVisorDraw(const CStateManager& mgr) noexcept;
+bool VrLateScanViewmodels(const CStateManager& mgr) noexcept;
+bool VrQuickPanelUpdate(const CStateManager& mgr, bool open) noexcept;
+int VrQuickPanelHover(const CStateManager& mgr) noexcept;
 void VrWristCaptureModels(CGuiModel* const* icons, CGuiModel* const* frames) noexcept;
 void VrWristForgetModel(const CGuiModel* widget) noexcept;
 
@@ -243,6 +253,13 @@ bool VrCannonTransform(const CStateManager& mgr, const CPlayer& player, const CT
                        CTransform4f& gunXf) noexcept;
 // Whether the last VrCannonTransform placed the cannon.
 bool VrCannonTracked() noexcept;
+// Offhand contact state, published after its simulation update. Both the
+// cannon model and its aiming ray consume the same two-controller pose.
+void VrNoteCannonSupport(bool attached, float strength = 1.f) noexcept;
+bool VrCannonSupportHeld() noexcept;
+// Physical non-weapon controller, using the same roomscale origin as the cannon.
+bool VrOffHandGrip(const CPlayer& player, const CTransform4f& cameraXf, CTransform4f& gripXf,
+                   bool& trigger, float& unitsPerMeter, CTransform4f* aimXf = nullptr) noexcept;
 // The gamepad's aim, for CPlayer::UpdateGunTransform when VrCannonTransform
 // did not place the cannon. The headset keeps the camera level and, through a
 // lock, on the heading the lock started from, and the cannon is placed from the

@@ -25,7 +25,11 @@ public:
     CVector3f mLocalOffset;
   };
 
-  CPoseAsTransforms_Linear(int count, int withScale, int withOffsets);
+  CPoseAsTransforms_Linear(int count, int withScale = 0, int withOffsets = 0);
+  bool ContainsDataFor(CSegId id) const { return id.val() < mElements.size(); }
+  void Insert(CSegId id, const CMatrix3f& rotation, const CVector3f& offset) {
+    mElements[id.val()].mRotation = rotation; mElements[id.val()].mOffset = offset;
+  }
 
   void AllocateScale();
   void SetUniformScale(bool uniform) { mUniformScale = uniform; } // Guessed name.
@@ -35,7 +39,7 @@ public:
   void BuildPose(const CCharLayoutInfo& layout, const CJointData_LinearStorage& data);
   CTransform4f GetTransform(const CSegId& seg);
   const CVector3f& GetOffset(const CSegId& seg) const;
-  CMatrix3f GetRotation(const CSegId& seg);
+  CMatrix3f GetRotation(const CSegId& seg) const;
   const CMatrix3f& GetTransformMinusOffset(const CSegId& seg) const;
   const rstl::vector< CElementType >& GetElements() const { return mElements; }
   bool HasScale() const { return !mScales.empty(); }

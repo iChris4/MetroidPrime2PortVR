@@ -12,6 +12,8 @@ union SDL_Event;
 class CStateManager;
 
 namespace PortDebug {
+int CheatSuitChoice();
+bool CheatWearSuit(int choice);
 
 // Full settings UI, also usable before a game/disc exists in the standalone options panel.
 void DrawUI();

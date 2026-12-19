@@ -71,6 +71,7 @@ public:
   void PreDrawModel(const CModelFlags& flags) const;
   bool IsLoaded(int matIdx) const;
   bool IsDefinitelyOpaque() const;
+  const rstl::vector<TCachedToken<CTexture>>& PortMaterialTextures(int set) const { return mMatSets[set].mTextures; }
   int GetNumMaterialSets() const { return mMatSets.size(); }
   const CAABox& GetAABB() const;
   void UnlockTextures();

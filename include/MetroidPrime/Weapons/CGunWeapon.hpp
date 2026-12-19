@@ -1,5 +1,8 @@
 #ifndef _CGUNWEAPON
 #define _CGUNWEAPON
+#ifdef TARGET_PC
+#include <vector>
+#endif
 
 #include "types.h"
 
@@ -116,6 +119,7 @@ public:
   // beam is the loaded one, so the gun takes its own locked copies to fire this beam from the
   // side without loading its model (MP1's CGunWeapon::PortLockStackTokens).
   void PortLockStackTokens();
+  void PortKeepResourcesResident();
   void PortUnlockStackTokens();
   bool PortStackTokensLocked() const { return mPortStackWeapons.size() != 0; }
   // Fires this beam's projectile for chargeState if its description is ready, else nothing.
@@ -243,6 +247,10 @@ protected:
   void UnlockTokens();
 #ifdef TARGET_PC
   rstl::reserved_vector< TCachedToken< CWeaponDescription >, 2 > mPortStackWeapons;
+  void PortPinResource(const CToken& token);
+  std::vector<CToken> mPortResidentResources, mPortResidentModelsPending;
+  bool mPortResidencyStarted=false, mPortResidencyReady=false;
+  const CObjectReference* mPortResidentArm=nullptr;
 #endif
 
   static void PointGenerator(const CSkinnedModel& model, const SSkinningWorkspace& workspace,

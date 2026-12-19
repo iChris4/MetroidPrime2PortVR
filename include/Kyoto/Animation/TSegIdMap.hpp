@@ -40,7 +40,8 @@ public:
   const T& AccessElement(int index) const { return mNodes[index]; }
 
   bool ContainsDataFor(const CSegId& id) const {
-    return mIndirectionMap[id.val()] !=
+    // Missing names return CSegId::Invalid() (255), outside this table.
+    return id.val() < mIndirectionMap.size() && mIndirectionMap[id.val()] !=
            rstl::pair< CSegId, CSegId >(CSegId::Null(), CSegId::Null());
   }
 
