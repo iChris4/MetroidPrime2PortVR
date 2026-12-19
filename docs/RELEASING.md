@@ -120,7 +120,7 @@ asleep. `--everywhere` kills in every area. To measure one kind of step again af
 `--rooms-of` limits it to the areas where the record says such steps ever added pipelines, e.g.
 `--all --only suits --rooms-of suits,lefthand,shots` (40 areas, not 279).
 
-Sizes: GitHub refuses a pushed file over 100 MB and warns over 50 MB. The seed (74.9 MB,
+Sizes: GitHub refuses a pushed file over 100 MB and warns over 50 MB. The seed (77.0 MB,
 2026-12-19) is mostly zeros and compresses about a hundredfold (xz: 576 KiB), so near the limit
 it can be committed compressed and unpacked by the build. The packs are release assets, up to
 2 GiB each, published xz-compressed: a pack's rows are zstd-compressed one by one, but the compiled

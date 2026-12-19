@@ -23,8 +23,8 @@ The executable embeds it through CMake, on the desktop and in the Android librar
     it merges the seed, so the column only has to be unique: it holds the first 8 bytes of the
     config's blake2b digest, read as a signed little-endian integer.
 It holds retail GX rows only: no Remastered-only or shadow-pass configs, no indexed attributes,
-no clear, RmlUi, Vfx or Water rows. The gun's clip plane (CGunWeapon's hologram) is retail and
-stays. It keeps every row a device recorded, but not the rows a cache only holds because aurora
+no clear, RmlUi, Vfx or Water rows. The gun's clip plane (CGunWeapon's hologram) and the
+clip fade of the cannon and arms are retail and stay. It keeps every row a device recorded, but not the rows a cache only holds because aurora
 merged upstream's seed into it: a cache that holds at least 90% of upstream's GX rows byte for
 byte merged it, and its rows identical to upstream's are dropped. `build --no-exclude` keeps the
 merged rows too.
@@ -72,9 +72,10 @@ GX_CONFIG_SIZE = 2788
 MSAA = 4
 SC = 8
 HUD_SAMPLE = SC + 9
-# From bit 0: perPixelLight:1, clipPlane:1, shell:2, pbrCut:1, pbrThermal:1, padding:2.
+# From bit 0: perPixelLight:1, clipPlane:1, shell:2, pbrCut:1, pbrThermal:1, clipPlaneFade:1,
+# padding:1.
 LIGHT_BITS = SC + 10
-PER_PIXEL_LIGHT, CLIP_PLANE = 1, 2
+PER_PIXEL_LIGHT, CLIP_PLANE, CLIP_PLANE_FADE = 1, 2, 64
 PORT_BITS = SC + 13  # from bit 0: multiview:2, mapBatch:1, mapCull:2, nativeVertices:1, vrPadding:2
 ATTRS = SC + 16  # AttrConfig[GX_VA_MAX_ATTR], 8 bytes each, attrType first
 ATTR_SIZE = 8
@@ -124,10 +125,11 @@ def with_multiview(config, mode):
 
 
 def remastered_reason(config):
-    """Upstream's Remastered test, less the two bits of its perPixelLight byte that retail draws
-    set: perPixelLight (the setting) and clipPlane (CGunWeapon)."""
+    """Upstream's Remastered test, less the bits of its perPixelLight byte that retail draws
+    set: perPixelLight (the setting), clipPlane and clipPlaneFade (the cannon's and the arms'
+    fade: CGunWeapon, CGrappleArm, the tracked off hand)."""
     out = bytearray(config)
-    out[LIGHT_BITS] &= ~(PER_PIXEL_LIGHT | CLIP_PLANE) & 0xFF
+    out[LIGHT_BITS] &= ~(PER_PIXEL_LIGHT | CLIP_PLANE | CLIP_PLANE_FADE) & 0xFF
     return ps.remastered_reason(bytes(out))
 
 

@@ -9,9 +9,9 @@ campaign world (a new game, tools/world_areas.py's slots) and runs steps there:
     visit:<world>:<area>     warp to an area, face four ways, switch every visor (the dark and echo
                              visors redraw the area), use the morph ball with bombs, boost and a
                              power bomb (in the Light Suit)
-    suits:<world>:<area>     the Dark and Varia Suits in the area: a shot and the ball in each (a
-                             suit's arm cannon, off hand and ball draw with their own pipelines,
-                             under the area's lights)
+    suits:<world>:<area>     the Dark and Varia Suits in the area: every visor, a shot and the
+                             ball in each (a suit's arm cannon, off hand and ball draw with their
+                             own pipelines, under the area's lights and each visor's state)
     lefthand:<world>:<area>  the same in all three suits with the cannon in the left hand
                              (`settings vr_use_right_hand 0`: the mirrored arms draw with other
                              pipelines)
@@ -29,6 +29,8 @@ campaign world (a new game, tools/world_areas.py's slots) and runs steps there:
                              in-game pass), once per world
     pause:<world>            the pause screen; in the first world pause:<suit>:<hand> instead, in
                              each suit and with either hand
+    map:<world>              the map screen (its own button, Z, in Echoes: the pause screen has no
+                             map), the world's map revealed: its dark world, the universe, out
     death:<world>            Samus dies
 
 It runs on the Quest because only a multiview device records the eye pipelines it draws with
@@ -138,6 +140,10 @@ MOVES = [
 ]
 PAUSE = [(0, "press start 4"), (150, "press r 6"), (1, "stick 0 0"), (60, "press r 6"), (1, "stick 0 0"),
          (60, "press start 4"), (90, "stick 0 0")]
+# The map screen, after `maprooms reveal` (the whole world's map, as a map station shows it): X its
+# dark world and back, A the universe, B back and B out (a B in play is a jump).
+MAP = [(0, "press z 4"), (150, "press x 4"), (120, "press x 4"), (120, "press a 4"), (180, "press b 4"),
+       (150, "press b 4"), (120, "stick 0 0")]
 # The ball in every area (MOVES' two ball passes, shortened): bomb, boost, a power bomb.
 BALL = [(0, "press x 4"), (60, "press b 4"), (40, "press a 50"), (80, "press y 4"), (130, "press a 4"),
         (60, "press x 4"), (60, "stick 0 0")]
@@ -445,9 +451,14 @@ class Tour:
         self.play(MOVES)
 
     def suits(self, names):
-        """Each suit of `names` put on, with a shot and the ball."""
+        """Each suit of `names` put on, through every visor, with a shot and the ball. The arms draw
+        with what the visor left of the GX state (alpha writes, lighting): since the beta.4 merge
+        clips them, each such state is two pipelines of each arm (clipped and faded)."""
         for name in names:
             self.cmds(SUITS[name])
+            for visor in VISORS[1:] + VISORS[:1]:  # scan, dark, echo, then back to combat
+                self.cmds([f"visor {visor}"])
+                time.sleep(30 / UPDATES)
             self.play(SUIT_MOVES)
 
     def right_hand(self):
@@ -761,6 +772,7 @@ class Tour:
                 first_world = False
             else:
                 plan.append((f"pause:{world}", world, name, slot, mrea, "pause", None))
+            plan.append((f"map:{world}", world, name, slot, mrea, "map", None))
             for slot, mrea, name in areas:
                 for what in ("visit", "suits", "lefthand", "kills", "shots"):
                     start = None
@@ -870,6 +882,9 @@ class Tour:
                 self.pause(*start)
             else:
                 self.play(PAUSE)
+        elif what == "map":
+            self.cmds(["maprooms reveal"])
+            self.play(MAP)
         elif what == "kills":
             only = [k for k in st.detail(key).split(",") if k] if not st.full else []
             if start and start["layers"]:
@@ -980,7 +995,7 @@ def main():
     p.add_argument("--resume", action="store_true", help="go on with an earlier tour's done.txt")
     p.add_argument("--limit", type=int, help="only the first N steps to run")
     p.add_argument("--only", help="only steps of these kinds (visit,suits,lefthand,kills,shots,cine,ride,beams,"
-                                  "pause,death)")
+                                  "pause,map,death)")
     p.add_argument("--no-cutscenes", action="store_true", help="leave the cutscenes and portal rides out")
     p.add_argument("--rooms-of", help="only the areas where the record says steps of these kinds added "
                                       "pipelines (e.g. suits,lefthand,shots)")

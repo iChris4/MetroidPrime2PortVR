@@ -1,5 +1,55 @@
 # PrimedGun Echoes: engineering notes
 
+## Map steps, the clip fade and the arms after the beta.4 merge (2026-12-19)
+
+Nobbie's beta.4 (merged as d72e3e34a) batches the map's surfaces and outlines (a mapBatch
+pipeline the list never had) and adds a clip fade (GXSetClipPlaneFade: GX_AURORA_SET_CLIP_PLANE
+mode 2, ShaderConfig::clipPlaneFade, bit 6 of the perPixelLight byte) to the cannon
+(CGunWeapon), the grapple arm and the tracked off hand. The bit was padding, so every older
+config keeps its bytes and the list stays valid; only the new draws are new pipelines.
+
+**Map steps.** The tour's `pause` step never opened the map: in Echoes the map screen has its own
+button (Z, which the quick panel's map slot presses), and the pause screen has no map. New
+`map:<world>` steps, one per world after its pause step: `maprooms reveal` (the whole world's
+map, as a map station gives it), Z, X to the dark world and back, A to the universe, B back and B
+out (a B in play is a jump), about 14 s. In the first world the map step drew 20 pipelines no
+other step of the run drew.
+
+**Seed tool.** `primedgun_seed.py` drops Remastered rows with upstream's test, which treats any
+bit of the perPixelLight byte but perPixelLight and clipPlane as Remastered: it would have
+dropped every row with the fade as Remastered. It now leaves clipPlaneFade out of the test too.
+
+**Run.** The merged APK on the Quest 3, `--all --only pause,beams,map`: 20 steps in 6 minutes,
+none failed. Record: 204 of 1706 steps add pipelines, 37 of 314 minutes.
+
+**List after the map run.** Built from the 12-19 list and the run's two exports: 18183 rows (was
+18021), every old row kept. 162 new: mono 52, MultiviewClip 55 and their 55 EyeClipImmediate twins; in each kind
+24 with the clip fade, 21 with the clip plane, 1 mapBatch, and 6 (mono) or 9 others. 75.5 MB.
+`ctest -L port`: 76 of 76. The APK with it on the Quest 3: 12317 rows merged, 4183 pipelines
+ready in 9.1 and 9.7 s, no Dawn miss.
+
+**The player's run.** A short play of that APK (4183 pipelines ready in 9.7 s): 12 pipelines
+compiled in play, in three hitches of 289 ms, 295 ms and about 130 ms. All 12 are arms drawn with
+the new clip (the clipped and the faded pipeline, mono and multiview), in GX states the run above
+never drew them in: after a scan (alpha writes on, with a destination alpha), after a broken door
+(a lighting channel off), and the off hand in another suit. Before the merge these arms drew
+unclipped and the list had those states; the clip makes two new pipelines of each.
+
+**Suit steps through the visors.** The arms draw with what the visor leaves of the GX state, so
+the `suits` and `lefthand` steps now switch every visor in each suit (about 2 s a suit).
+
+**Release tour.** The release plan on the merged APK: 201 steps in 54 minutes, 197 passed. The 4
+that failed failed in earlier tours too: Hive Chamber's dark shots (the warp never lands), the
+dark Moth Lord sanctuary's two cutscenes (their objects are missing after the steps before; they
+passed on 12-17) and the dark Final Gate's cutscene, which passed on `--resume`. Record: 140 of
+1707 steps add pipelines, 28 of 319 minutes.
+
+**List after the release tour.** From the 18183-row list, the player's export and the tour's two
+exports: 18538 rows, every old row kept, the player's 12 in. 355 new: mono 120, MultiviewClip 117
+and their 117 EyeClipImmediate twins, MultiviewFull 1; per kind about 30 clipped, 28 faded and 60
+others. 77.0 MB. `ctest -L port`: 76 of 76. The APK on the Quest 3: 12555 rows merged, 4361
+pipelines ready in 10.1 and 9.7 s, no Dawn miss.
+
 ## Targeted kills in the shader tour (2026-12-19)
 
 Prime 1's tour now kills only where the disc has enemies (its PORT_NOTES, 2026-12-19); this
