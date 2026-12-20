@@ -688,6 +688,24 @@ std::string RoomName(uint32_t worldId, int areaIndex) {
   return world + " - " + room;
 }
 
+// The Quest's compile panel (a 2D activity) shows the progress; on the desktop the window stays
+// hidden and the launcher shows it from stdout.
+void DrawShaderCompileProgress(uint32_t built, uint32_t total) {
+  const ImGuiViewport* viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(viewport->Size.x * 0.7f, 0.f), ImGuiCond_Always);
+  if (ImGui::Begin("##compile-shaders", nullptr,
+                   ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                       ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav)) {
+    ImGui::TextUnformatted("Compiling shaders");
+    ImGui::Text("%u / %u", built, total);
+    ImGui::ProgressBar(total != 0 ? static_cast<float>(built) / static_cast<float>(total) : 0.f,
+                       ImVec2(-1.f, 0.f), "");
+    ImGui::TextWrapped("The game's next start will not wait for them. This closes when it is done.");
+  }
+  ImGui::End();
+}
+
 void Toggle() {
   sVisible = !sVisible;
   // MP1's Toggle: the cursor goes back to the window (releases the mouse capture), and opening

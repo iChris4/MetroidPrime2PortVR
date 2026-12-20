@@ -40,7 +40,15 @@ import org.libsdl.app.SDLSurface
  */
 open class PrimedGunVrActivity : SDLActivity() {
     protected open val optionsOnly = false
-    override fun getArguments(): Array<String> = if (optionsOnly) arrayOf("--options") else emptyArray()
+    /** [CompileShadersActivity]: builds the shaders in a 2D panel, then ends. */
+    protected open val compileOnly = false
+    private val playing get() = !optionsOnly && !compileOnly
+
+    override fun getArguments(): Array<String> = when {
+        optionsOnly -> arrayOf("--options")
+        compileOnly -> arrayOf("--compile-shaders")
+        else -> emptyArray()
+    }
 
     private val stopReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -55,15 +63,17 @@ open class PrimedGunVrActivity : SDLActivity() {
     override fun getLibraries(): Array<String> = arrayOf("metroid_prime2_port")
 
     override fun createSDLSurface(context: Context): SDLSurface =
-        if (optionsOnly) AuroraSurface(context) else QuestSurface(context)
+        if (playing) QuestSurface(context) else AuroraSurface(context)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val user = testProfile() ?: QuestStorage.userFolder(this)
-        if (!optionsOnly) QuestStorage.clearLastError(this)
+        if (playing) QuestStorage.clearLastError(this)
         writePortPaths(user)
         Os.setenv("MP2_NO_DISC_DIALOG", "1", true)
+        // The compile run keeps the headset on too: it then builds the eye shaders, on the
+        // graphics device a headset start creates (platform/main.cpp), without starting one.
         Os.setenv("MP2_VR", if (optionsOnly) "0" else "1", true)
-        Os.setenv("MP2_LOG_FILE", if (optionsOnly) "0" else "1", true)
+        Os.setenv("MP2_LOG_FILE", if (playing) "1" else "0", true)
         // Screenshots (F12, MP2_SHOT_AT) need an absolute folder: SDL reads a relative path as an asset.
         Os.setenv("AURORA_SCREENSHOT_DIR", File(user, "screenshots").absolutePath, true)
         // Test runs over adb, e.g. straight into a room:
@@ -71,7 +81,7 @@ open class PrimedGunVrActivity : SDLActivity() {
         for (name in TEST_ENVIRONMENT) {
             intent?.getStringExtra(name)?.let { Os.setenv(name, it, true) }
         }
-        if (!optionsOnly) {
+        if (playing) {
             val disc = QuestStorage.discImage(this)
             val discProblem = QuestStorage.checkDisc(disc)
             if (discProblem == null) {
@@ -88,7 +98,8 @@ open class PrimedGunVrActivity : SDLActivity() {
 
         super.onCreate(savedInstanceState)
 
-        // Only this app's launcher can send it (an explicit, package-scoped broadcast).
+        // Only this app's launcher can send it (an explicit, package-scoped broadcast). Its
+        // Stop also cancels a shader compile.
         if (!optionsOnly) {
             ContextCompat.registerReceiver(this, stopReceiver, IntentFilter(ACTION_STOP_GAME), ContextCompat.RECEIVER_NOT_EXPORTED)
             stopReceiverRegistered = true

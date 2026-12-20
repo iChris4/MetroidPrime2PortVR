@@ -1,5 +1,39 @@
 # PrimedGun Echoes: engineering notes
 
+## Compile Shaders in the launchers; one Vulkan pipeline cache on desktops (2026-12-19, late)
+
+The player's run with the 18808-row list fought Dark Samus on Sanctuary Fortress's rooftop: 316
+retail pipelines compiled in play, 287 of them in that fight (`10_cliff_rooftop`); 61 waits, 5.2 s
+in all, the worst frame 1.7 s. Their export puts them in the list, with 6 see-through rows and 159
+twins: 19289 rows. The tour leaves bosses asleep (`NOT_WOKEN`); its boss steps are the next entry.
+
+**Compile Shaders**, as in Prime 1 (its PORT_NOTES.md has the details). `metroid_prime2_port
+--compile-shaders` (or `MP2_COMPILE_SHADERS=1`) runs the startup compile of the list and ends: no
+disc, no window, no log file, lazy pipelines off. Its progress goes to stdout, and the last line to
+`<user folder>/shader-compile-result.txt`; on Android `PortOverlay::DrawShaderCompileProgress` draws
+it in the panel (the entry point has no ImGui include). With the headset on in the settings,
+`PortVr::OpenXRPrepareAuroraForShaderCompile` asks for the device a headset start creates, since
+Dawn's cache keys hold its features and toggles. The PC launcher's Setup tab and the Quest
+launcher's Precompiled Shaders section have the button (`launcher/ui/shader_compile_dialog.cpp`;
+`CompileShadersActivity` in the `:game` process; `--es primedgun_shader_cache compile` from adb).
+
+Measured:
+
+- Quest 3, caches cleared: the panel built 4599 pipelines in 140.4 s. The headset start after it, on
+  the player's settings: 4599 ready in 9.7 s, 16956 Dawn hits, 4 misses, no hold.
+- PC (RTX 5080), Auto with the headset on, so Direct3D 12 with the eye sharing features: 4569
+  pipelines in 57.7 s, then 2.5 s with no miss; `dawn_cache.db` 83 MB.
+- PC Vulkan, with the monolithic pipeline cache below and NVIDIA's own cache emptied
+  (`__GL_SHADER_DISK_CACHE_PATH`): 23.0 s, then 4.3 s; `dawn_cache.db` 28 MB. Before: 57 s and
+  2.5 GB.
+
+**Desktop Vulkan: one VkPipelineCache.** aurora enables Dawn's `vulkan_monolithic_pipeline_cache`
+on desktop Vulkan. Dawn stores that cache only when the embedder calls
+`dawn::native::PerformIdleTasks`, which aurora never does, so the compiled pipelines are left to the
+driver's own disk cache. Per pipeline, NVIDIA serialised about 650 KB each, gigabytes that took
+longer to write and read back than to compile. Android keeps the per-pipeline caches: the Quest's
+packs are those entries.
+
 ## The player's 2026-12-19 night run (list 18808 rows)
 
 The player's run with the 18775-row list (Sanctuary Temple's dark side after a warp, then a Torvus

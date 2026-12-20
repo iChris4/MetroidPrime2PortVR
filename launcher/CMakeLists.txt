@@ -21,6 +21,7 @@ set(PRIMEDGUN_LAUNCHER_UI_SOURCES
     ui/launcher_window.cpp
     ui/layout_tab.cpp
     ui/port_config_tab.cpp
+    ui/shader_compile_dialog.cpp
     ui/tab_context.cpp
     ui/update_dialog.cpp
     ui/update_release.cpp

@@ -31,6 +31,7 @@
 #include <dolphin/gx/GXAurora.h>
 
 #include <algorithm>
+#include <chrono>
 #include <clocale>
 #include <cstdio>
 #include <cstring>
@@ -1074,6 +1075,78 @@ std::string PickDiscUntilChosen() {
 }
 #endif
 
+// PrimedGun Echoes: `--compile-shaders` (the launchers' Compile Shaders): the startup compile alone,
+// with no disc, window or headset session, so the next start finds the shader list built. The
+// Quest activity passes it as an argument too. MP2_COMPILE_SHADERS=1 asks for it in a test run.
+bool CompileShadersRequested(int argc, char** argv) {
+  for (int i = 1; i < argc; ++i) {
+    if (std::strcmp(argv[i], "--compile-shaders") == 0) {
+      return true;
+    }
+  }
+  return port::EnvFlag("MP2_COMPILE_SHADERS", false);
+}
+
+// Waits for the startup compile aurora_initialize queued, printing its progress on stdout for the
+// PC launcher: "compile-shaders: progress <built> <total>", then "compile-shaders: done <built>
+// <seconds> <cached> <compiled>" (Dawn cache hits and misses). The last line also goes to
+// <user folder>/shader-compile-result.txt, which the Quest launcher reads. Returns the exit code.
+int RunShaderCompileOnly(bool draw, const std::string& userFolder) {
+  using Clock = std::chrono::steady_clock;
+  const auto start = Clock::now();
+  const std::string resultPath = userFolder.empty() ? std::string() : userFolder + "/shader-compile-result.txt";
+  const auto finish = [&](int code, const std::string& line) {
+    std::printf("compile-shaders: %s\n", line.c_str());
+    std::fflush(stdout);
+    if (!resultPath.empty()) {
+      std::ofstream(resultPath, std::ios::trunc) << line << '\n';
+    }
+    return code;
+  };
+  const AuroraStats* stats = aurora_get_stats();
+  if (stats == nullptr || aurora_get_backend() == BACKEND_NULL) {
+    return finish(1, "failed no graphics device");
+  }
+  std::printf("compile-shaders: start %u\n", stats->createdPipelines + stats->queuedPipelines);
+  std::fflush(stdout);
+  uint32_t printed = UINT32_MAX;
+  auto lastPrint = start;
+  for (;;) {
+    for (const AuroraEvent* event = aurora_update(); event != nullptr && event->type != AURORA_NONE; ++event) {
+      if (event->type == AURORA_EXIT) {
+        return finish(3, "stopped");
+      }
+    }
+    const uint32_t queued = stats->queuedPipelines;
+    const uint32_t built = stats->createdPipelines;
+    const auto now = Clock::now();
+    if (built != printed && (queued == 0 || now - lastPrint >= std::chrono::milliseconds(200))) {
+      std::printf("compile-shaders: progress %u %u\n", built, built + queued);
+      std::fflush(stdout);
+      printed = built;
+      lastPrint = now;
+    }
+    if (queued == 0) {
+      break;
+    }
+    if (draw && aurora_begin_frame()) {
+      PortOverlay::DrawShaderCompileProgress(built, built + queued);
+      aurora_end_frame();
+    }
+    SDL_Delay(draw ? 16 : 50);
+  }
+  uint64_t hits = 0;
+  uint64_t misses = 0;
+  aurora_get_dawn_cache_lookups(&hits, &misses);
+  const double seconds = std::chrono::duration<double>(Clock::now() - start).count();
+  std::fprintf(stderr, "port: compile-shaders: %u pipelines in %.1f s, Dawn cache %llu hits, %llu misses\n",
+               stats->createdPipelines, seconds, static_cast<unsigned long long>(hits),
+               static_cast<unsigned long long>(misses));
+  char line[128];
+  std::snprintf(line, sizeof(line), "done %u %.1f %llu %llu", stats->createdPipelines, seconds,
+                static_cast<unsigned long long>(hits), static_cast<unsigned long long>(misses));
+  return finish(0, line);
+}
 } // namespace
 
 // Crash reports are PortCrash's (platform/port_crash.cpp): signal, fault address, module offset,
@@ -1113,6 +1186,7 @@ int main(int argc, char** argv) {
     return 0;
   }
   const bool optionsOnly = argc == 2 && std::strcmp(argv[1], "--options") == 0;
+  const bool compileOnly = CompileShadersRequested(argc, argv);
   // Android first, before anything can print: from here on fd 1 and fd 2 reach logcat, which
   // is the only place a device run leaves a record. A no-op on the desktop.
   PortLogBegin();
@@ -1209,10 +1283,10 @@ int main(int argc, char** argv) {
   // desktop keeps the resolution it always had, below.
 #if defined(__ANDROID__)
   const std::string androidDiscImage =
-      optionsOnly ? std::string() : EnsureDiscImage(port::entry::ResolveDiscPath(argc, argv, AndroidDiscFallback(appPaths).c_str(),
+      optionsOnly || compileOnly ? std::string() : EnsureDiscImage(port::entry::ResolveDiscPath(argc, argv, AndroidDiscFallback(appPaths).c_str(),
                                                    ExecutableDir(argc > 0 ? argv[0] : nullptr)),
                       appPaths.disc);
-  if (!optionsOnly && androidDiscImage.empty()) {
+  if (!optionsOnly && !compileOnly && androidDiscImage.empty()) {
     // Nothing was picked, so there is nothing to boot: exiting here, before Aurora is up,
     // rather than at the disc check below, which would bring the renderer up only to close it.
     std::fprintf(stderr, "metroid_prime2_port: no disc image to boot\n");
@@ -1222,8 +1296,11 @@ int main(int argc, char** argv) {
 #endif
 
   // The log file (platform/port_logfile.cpp) starts here, before aurora_initialize below, so
-  // Aurora's own startup lines and anything that aborts during it land in the file too.
-  PortLogFile::Start(touchUser != nullptr ? touchUser : std::string());
+  // Aurora's own startup lines and anything that aborts during it land in the file too. A
+  // compile-only run leaves the game's log alone: the launcher keeps its output.
+  if (!compileOnly) {
+    PortLogFile::Start(touchUser != nullptr ? touchUser : std::string());
+  }
 #if !defined(__ANDROID__)
   // The folder choice was printed before the log existed; say it again so the file has it.
   std::printf("metroid_prime2_port: user folder %s (%s)\n", appPaths.user.c_str(), userWhy);
@@ -1287,7 +1364,7 @@ int main(int argc, char** argv) {
       // pipeline cache queues its startup rows at this sample count (its MSAA variants).
       .msaa = static_cast<uint32_t>(PortOverlay::Msaa()),
       .vsync = false, // the `vsync` setting (platform/port_overlay.cpp) is the source of truth
-      .startFullscreen = !optionsOnly && PortOverlay::Fullscreen(),
+      .startFullscreen = !optionsOnly && !compileOnly && PortOverlay::Fullscreen(),
       // MP2_DUMP_TEXTURES=1 writes every texture the game loads to <cache>/texture_dumps, named
       // as a replacement pack must name it.
       .allowTextureDumps = port::EnvFlag("MP2_DUMP_TEXTURES"),
@@ -1351,6 +1428,12 @@ int main(int argc, char** argv) {
     if (const char* env = std::getenv("MP2_PIPELINE_LAZY"); env != nullptr && env[0] != '\0') {
       lazy = port::EnvFlag("MP2_PIPELINE_LAZY", lazy);
       reason = "MP2_PIPELINE_LAZY";
+    }
+    // A compile-only run builds every row: its memory goes with it, and each area's rows are then
+    // in the Dawn cache when a lazy start prefetches them.
+    if (compileOnly && lazy) {
+      lazy = false;
+      reason = "compile-shaders";
     }
     if (lazy || why[0] != '\0' || reason != why) {
       std::fprintf(stderr, "port: pipelines %s at startup (%s)\n",
@@ -1493,12 +1576,19 @@ int main(int argc, char** argv) {
   // device, so the eyes are copied on the compositor's own GPU (D3D12 on Windows; a renderer
   // chosen in F1 other than Auto or D3D12 leaves the headset off for the run). A runtime that is
   // not there falls back to the desktop unless vr_required is set.
-  const PortVr::OpenXRStartupResult vrStartup = optionsOnly
+  const PortVr::OpenXRStartupResult vrStartup = optionsOnly || compileOnly
       ? PortVr::OpenXRStartupResult::Disabled : PortVr::OpenXRPrepareAurora(config);
+  // A compile-only run starts no headset, but when the headset is on in the settings it asks for
+  // the graphics device a VR start creates, whose cache that start then reads.
+  const bool compileForHeadset = compileOnly && PortVr::OpenXRPrepareAuroraForShaderCompile(config);
   // A flat start compiles no eye pipelines from PrimedGun's seed. MP2_PIPELINE_SEED_EYES=1 takes
   // them anyway, to check on a desktop that every row of a new seed compiles.
+#if !defined(__ANDROID__)
+  // A compile-only run draws nothing on the desktop: the launcher shows its progress.
+  config.startHidden = compileOnly;
+#endif
   config.pipelineCacheExtraSeedStereo = vrStartup == PortVr::OpenXRStartupResult::Prepared ||
-                                        port::EnvFlag("MP2_PIPELINE_SEED_EYES", false);
+                                        port::EnvFlag("MP2_PIPELINE_SEED_EYES", false) || compileForHeadset;
   if (vrStartup == PortVr::OpenXRStartupResult::Unavailable) {
     std::fprintf(stderr, "port: OpenXR unavailable: %s\n", PortVr::OpenXRLastError().c_str());
     if (PortVr::GetVrSettings().required) {
@@ -1574,6 +1664,18 @@ int main(int argc, char** argv) {
     PortTextures::Initialize(textures.empty() ? nullptr : textures.c_str(),
                              userTextures.empty() ? nullptr : userTextures.c_str());
     PortPrompts::Initialize(textures.empty() ? nullptr : textures.c_str());
+  }
+
+  if (compileOnly) {
+#if defined(__ANDROID__)
+    const int result = RunShaderCompileOnly(true, touchUser != nullptr ? touchUser : std::string());
+#else
+    const int result = RunShaderCompileOnly(false, touchUser != nullptr ? touchUser : std::string());
+#endif
+    PortVr::OpenXRShutdownBeforeAurora();
+    aurora_shutdown();
+    PortLogDrain();
+    return result;
   }
 
   if (optionsOnly) {
