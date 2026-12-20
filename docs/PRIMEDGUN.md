@@ -1,3 +1,24 @@
+## The player's 12-20 evening run; list 19545 rows (2026-12-20)
+
+The player ran Compile Shaders (15 s) and played 13 minutes, moving with the debug teleport. Start: 4718
+pipelines ready 10.6 s after startup, 0 Dawn misses (9 before `gpuCacheNoPrune`). The prune after the
+startup compile deleted 4 Dawn rows: most likely the game's own immersive-view rows, since the prune
+runs before the first immersive frame (game-frame 1) and the old Compile Shaders prune used to delete
+them first; they are rebuilt at once, behind the load. In play: 16 new pipelines, 9 waits of the draw
+thread, 1089 ms in all (none over 142 ms), two frames of 269 and 520 ms after a dimension warp. All 16
+were drawn in context 1 (FRONTEND: no next area yet), the frames right after a debug teleport or a
+world warp; 14 differ from list rows only in colour channel 0 (lit where the list has unlit, or the
+reverse), 2 are MultiviewClip rows of mono-only list rows. None of the previous run's 16 came back.
+
+List: the 19478-row list and the player's export (`build/usertest1220d-export`), 19545 rows; all 16
+are in it; `check` clean. The export was taken from the launcher the player had left open (the intent
+reaches `onNewIntent`), without `shader_pack.py`'s force-stop.
+
+Quest 3, the new APK, data kept: Compile Shaders 4734 pipelines (4718 before) in 17.7 s, 0 failed,
+0 Dawn misses. `ctest -L port` 76/76.
+
+Unverified in the headset by the player.
+
 ## Compile Shaders keeps the Dawn cache; the player's 12-20 afternoon run (2026-12-20)
 
 The player ran Compile Shaders from the launcher at 15:07 (13 s, warm) and played. Start: 4702
