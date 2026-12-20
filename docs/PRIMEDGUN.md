@@ -13,12 +13,14 @@ in both games:
   status line and progress bar, the questions before Play and Compile Shaders while a download ran,
   their strings, and XZ for Java.
 - The setup tab's section is "Shaders" and holds Compile Shaders.
-- v1.0.0-beta.4 shipped the download: `ShaderCacheTools.forgetPackDownload` deletes what it left
-  (its state file, an unfinished download, its preferences) when the launcher starts.
+- The v1.0.0-beta.4 build has the download: `ShaderCacheTools.forgetPackDownload` deletes what it
+  left (its state file, an unfinished download, its preferences) when the launcher starts.
 - Kept: the game's import of `dawn_cache_import.db`, the launcher's scripted cache actions (export,
   clear, import, backup, restore, compile), and `tools/shader_pack.py` (capture, verify, pack, info)
   to measure what a pack saves. It no longer writes manifest entries; `--url` is gone.
-- `iChris4/PrimedGun-ShaderCache` is left as it is: beta.4's launcher still reads its manifest.
+- `iChris4/PrimedGun-ShaderCache`, the packs' repository, was deleted the same day. The beta.4
+  launcher then finds no manifest and says there are no precompiled shaders for its version, as it
+  did with the empty manifest; the game compiles its shaders itself.
 
 ## Colour channel halves no stage reads stop keying pipelines; the player's 12-20 run (2026-12-20)
 
