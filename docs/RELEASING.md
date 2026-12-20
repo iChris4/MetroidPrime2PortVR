@@ -83,7 +83,7 @@ report shows a miss the seed lacks, add its repro there, then `record --only <na
 assets/initial_pipeline_cache.db` and its merge line add it without a full re-record.
 `MP2_PIPELINE_SEED=0` starts without the seed.
 
-### PrimedGun Echoes: its own seed and the Quest's shader pack
+### PrimedGun Echoes: its own seed
 
 PrimedGun Echoes also embeds `assets/primedgun_pipeline_cache.db` (desktop and Android library,
 `MP_EMBED_SEEDS`), merged after upstream's seed: the configs the fork's draws ask for
@@ -136,39 +136,23 @@ steps of the run take credit for pipelines other steps draw too.
 
 Sizes: GitHub refuses a pushed file over 100 MB and warns over 50 MB. The seed (80.9 MB,
 2026-12-20) is mostly zeros and compresses about a hundredfold (xz: 555 KiB), so near the limit
-it can be committed compressed and unpacked by the build. The packs are release assets, up to
-2 GiB each, published xz-compressed: a pack's rows are zstd-compressed one by one, but the compiled
-binaries share much from one row to the next, which xz -9 finds across the whole file (2026-12-18:
-the dev pack 91 MiB to 39). The launcher unpacks it with XZ for Java (`org.tukaani:xz`, 0BSD, which
-requires no notice) and checks both files' SHA-256. Should one outgrow the limit, it splits by
-world into parts the manifest lists, not by kind of shader: a row is one draw's whole state, so
-lights, effects and areas are not separate rows.
+it can be committed compressed and unpacked by the build.
 
-A seed is a list; every device still compiles it, which holds the boot on a "Compiling shaders"
-count at a cold start (skippable with A; a start from cached binaries shows "Loading shaders"
-instead and does not hold). A pack is the compiled result, `dawn_cache.db`, recorded
-on a Quest 3 by the released APK; the Quest launcher downloads it on a headset whose GPU driver
-matches and the game imports it at its next start (`extern/aurora/lib/webgpu/gpu_cache.cpp`,
-`import_pack`). Each release needs its own pack, and a Horizon OS driver update needs another.
-After the APK is built and signed, and before it is announced:
+A seed is a list; every device still compiles it. On a Quest 3 the game's first start after an
+install or an update compiles it in about 100 s (the boot holds on a "Compiling shaders" count,
+skippable with A; a start from cached binaries shows "Loading shaders" instead and does not hold).
+Compile Shaders in the launcher does the same before play, in a 2D panel (about two and a half
+minutes). Nothing else is published for shaders.
 
-1. Install that exact APK on the Quest 3 (`adb install -r`), headset on the desk, awake, on its
-   charger, the game closed. The tool overrides the proximity sensor and pauses the guardian for
-   its run, and puts both back. A sleeping headset compiles about three times slower, so the cold
-   time it reports is then wrong. The capture stops if the game log says PrimedGun's seed is
-   missing: a pack must hold the list the APK ships.
-2. `python tools/shader_pack.py capture --out packs/`: clears the caches (the player's are backed
-   up and put back), starts the game on a scratch profile with default settings, waits for
-   "pipelines ready", exports the cache and writes `packs/echoes-<versionCode>-<gpu>.db`, the
-   same compressed (`.db.xz`, the asset players download), its `.json` manifest entry and the
-   run's `.log`.
-3. `python tools/shader_pack.py verify packs/echoes-....db.xz --cold`: the pack start must show the
-   import, close to no Dawn misses and a far shorter "pipelines ready".
-4. In `iChris4/PrimedGun-ShaderCache`: create the release `echoes-v<versionName>`, upload the
-   `.db.xz` as its asset, add the `.json` entry to `manifest.json` on `main`.
-
-`python tools/shader_pack.py restore` puts the player's caches back after a run that stopped half
-way.
+The Quest launcher downloaded a precompiled pack (the compiled `dawn_cache.db`) from 2026-12-16 to
+12-20, and v1.0.0-beta.4 shipped it. It was dropped once Compile Shaders made it unnecessary: a pack
+matched only the exact APK, the Quest 3's GPU driver and default settings (foveation off), needed a
+capture on the headset for every release, and a Horizon OS driver update made it useless; it saved
+one to two minutes once per install. The launcher deletes what it left
+(`ShaderCacheTools.forgetPackDownload`). `tools/shader_pack.py` still records a pack (`capture`) and
+measures a start with it (`verify --cold`) through the game's import
+(`extern/aurora/lib/webgpu/gpu_cache.cpp`, `import_pack`). `python tools/shader_pack.py restore`
+puts the player's caches back after a run that stopped half way.
 
 ## Release checklist
 
