@@ -134,8 +134,8 @@ The record's cover is computed over the measures in the run's output folder (`us
 before a partial run (`--only`), copy the last full tour's `uses.jsonl` into the new folder, or the
 steps of the run take credit for pipelines other steps draw too.
 
-Sizes: GitHub refuses a pushed file over 100 MB and warns over 50 MB. The seed (80.8 MB,
-2026-12-20) is mostly zeros and compresses about a hundredfold (xz: 581 KiB), so near the limit
+Sizes: GitHub refuses a pushed file over 100 MB and warns over 50 MB. The seed (80.9 MB,
+2026-12-20) is mostly zeros and compresses about a hundredfold (xz: 555 KiB), so near the limit
 it can be committed compressed and unpacked by the build. The packs are release assets, up to
 2 GiB each, published xz-compressed: a pack's rows are zstd-compressed one by one, but the compiled
 binaries share much from one row to the next, which xz -9 finds across the whole file (2026-12-18:

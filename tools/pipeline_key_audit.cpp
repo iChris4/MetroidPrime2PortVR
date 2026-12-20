@@ -19,8 +19,10 @@
 #include "gx/gx.cpp"
 
 #include <sqlite3.h>
+#ifndef _WIN32
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 
 #include <cstdio>
 #include <map>
@@ -62,7 +64,14 @@ std::vector<Field> make_fields() {
   SF(volFog);
   SF(pbrLightmapAttr);
   SF(hudSample);
-  SF(perPixelLight);
+  // perPixelLight and the flags after it are bit-fields of the byte after hudSample.
+  const size_t lightBits = sc + offsetof(ShaderConfig, hudSample) + 1;
+  const std::pair<u8, const char*> lightBitNames[] = {{0x01, "sc.perPixelLight"}, {0x02, "sc.clipPlane"},
+                                                      {0x0c, "sc.shell"},         {0x10, "sc.pbrCut"},
+                                                      {0x20, "sc.pbrThermal"},    {0x40, "sc.clipPlaneFade"}};
+  for (const auto& [mask, name] : lightBitNames) {
+    f.push_back({lightBits, 1, mask, name});
+  }
   SF(actorDecal);
   for (u32 i = 0; i < MaxVtxAttr; ++i) {
     const size_t b = sc + offsetof(ShaderConfig, attrs) + i * sizeof(AttrConfig);
@@ -419,6 +428,12 @@ int main(int argc, char** argv) {
     }
     return 0;
   }
+#ifdef _WIN32
+  // The field audit tries each row in a forked child, so that a value that aborts costs one row;
+  // Windows has no fork. --check-unused, --rewrite and --nearest run there.
+  std::fprintf(stderr, "the field audit needs fork(): run it on Linux or macOS\n");
+  return 1;
+#else
   // The values each field takes across the rows, its perturbations.
   std::vector<std::set<std::vector<u8>>> values(fields.size());
   for (const auto& row : rows) {
@@ -581,4 +596,5 @@ int main(int argc, char** argv) {
     std::printf("%s\n", l.c_str());
   }
   return 0;
+#endif
 }

@@ -15,6 +15,11 @@ The executable embeds it through CMake, on the desktop and in the Android librar
   - msaaSamples is stored as 1; aurora rewrites it to the device's sample count when it merges
     the seed.
   - perPixelLight is stored as 0; aurora's loader sets it from the running setting on every row.
+  - the half of a read colour channel no TEV stage reads is stored as the default channel: a
+    stage's RASC takes the colour half alone (unless its raster swap puts alpha in rgb), RASA the
+    alpha half alone, and the game leaves the other half's source and lighting as the last
+    material set them. aurora resets it too, on every draw and on every cached row it loads
+    (pipeline_unused_inputs), so rows that only differed there are one row.
   - every MultiviewClip row (a multiview eye pass: Quest 3) has its EyeClipImmediate twin (one
     eye at a time: PC VR, Quest 2 and Pro) and the other way round, and every eye row has its
     mono twin, since the game always looks the mono pipeline up too. MultiviewFull rows stay
@@ -84,6 +89,22 @@ ATTR_SIZE = 8
 VTX_ATTRS = 21  # GX_VA_PNMTXIDX..GX_VA_TEX7, the ones populate_pipeline_config fills
 SHADOW_PASS = GX_CONFIG_SIZE - 4 - 4
 DEPTH_UPDATE = GX_CONFIG_SIZE - 3  # the bools depthCompare, depthUpdate, alphaUpdate, colorUpdate end it
+PBR = SC + 3
+TEV_SWAP_TABLE = SC + 224  # TevSwap[4]: red, green, blue, alpha, a u32 GXTevColorChan each
+TEV_STAGES = SC + 288  # TevStage[16], 132 bytes each: colorPass a-d and alphaPass a-d first (u32s)
+TEV_STAGE_SIZE = 132
+CHANNEL_ID, TEV_SWAP_RAS = 88, 92  # within a TevStage
+TEV_STAGE_COUNT = SC + 2400
+COLOR_CHANNELS = SC + 2404  # ColorChannelConfig[4]: COLOR0, COLOR1, ALPHA0, ALPHA1, 20 bytes each
+COLOR_CHANNEL_SIZE = 20
+TCGS = SC + 2484  # TcgConfig[8], 20 bytes each: type and src first (u32s)
+TCG_SIZE = 20
+GX_CC_RASC, GX_CC_RASA, GX_CA_RASA, GX_CH_ALPHA = 10, 11, 5, 3
+NO_RASTER_CHANNEL = {6, 7, 8, 255}  # GX_COLOR_ZERO, GX_ALPHA_BUMP, GX_ALPHA_BUMPN, GX_COLOR_NULL
+GX_TG_BUMP0, GX_TG_BUMP7, GX_TG_COLOR0, GX_TG_COLOR1 = 2, 9, 19, 20
+# ColorChannelConfig{}: matSrc and ambSrc GX_SRC_REG (0), diffFn GX_DF_NONE (0), attnFn
+# GX_AF_NONE (2), unlit.
+DEFAULT_CHANNEL = bytes(12) + (2).to_bytes(4, "little") + bytes(4)
 GX_INDEX8, GX_INDEX16 = 2, 3
 MONO, MULTIVIEW_CLIP, MULTIVIEW_FULL, EYE_CLIP_IMMEDIATE = 0, 1, 2, 3
 MODE_NAMES = ["mono", "MultiviewClip", "MultiviewFull", "EyeClipImmediate"]
@@ -136,10 +157,56 @@ def remastered_reason(config):
     return ps.remastered_reason(bytes(out))
 
 
+def unread_channel_halves(config):
+    """Offsets of the colour-channel halves aurora's pipeline_unused_inputs resets: the colour or
+    alpha half of a channel a stage reads (RASC: the components its raster swap puts in rgb; RASA:
+    the one it puts in alpha) that no stage reads, when it differs from the default. A texgen from
+    a colour channel takes both halves, and a PBR draw keeps them all."""
+    if config[PBR]:
+        return []
+    sampled, read = set(), set()
+    for i in range(min(u32(config, TEV_STAGE_COUNT), 16)):
+        stage = TEV_STAGES + i * TEV_STAGE_SIZE
+        channel_id = u32(config, stage + CHANNEL_ID)
+        if channel_id in NO_RASTER_CHANNEL or channel_id > 5:
+            continue
+        channel = channel_id % 2  # COLOR0, ALPHA0, COLOR0A0: 0; COLOR1, ALPHA1, COLOR1A1: 1
+        swap = TEV_SWAP_TABLE + 16 * (u32(config, stage + TEV_SWAP_RAS) & 3)
+        colour_args = [u32(config, stage + 4 * k) for k in range(4)]
+        alpha_args = [u32(config, stage + 16 + 4 * k) for k in range(4)]
+        comps = []
+        if GX_CC_RASC in colour_args:
+            comps += [u32(config, swap + 4 * k) for k in range(3)]
+        if GX_CC_RASA in colour_args or GX_CA_RASA in alpha_args:
+            comps.append(u32(config, swap + 12))
+        if comps:
+            sampled.add(channel)
+            read |= {channel + 2 if comp == GX_CH_ALPHA else channel for comp in comps}
+    for t in range(8):
+        tcg = TCGS + t * TCG_SIZE
+        # aurora resets a texgen no stage samples, so a colour source left set is a sampled one.
+        if GX_TG_BUMP0 <= u32(config, tcg) <= GX_TG_BUMP7:
+            continue
+        src = u32(config, tcg + 4)
+        if src in (GX_TG_COLOR0, GX_TG_COLOR1):
+            channel = src - GX_TG_COLOR0
+            sampled.add(channel)
+            read |= {channel, channel + 2}
+    out = []
+    for channel in sorted(sampled):
+        for half in (channel, channel + 2):
+            offset = COLOR_CHANNELS + half * COLOR_CHANNEL_SIZE
+            if half not in read and config[offset:offset + COLOR_CHANNEL_SIZE] != DEFAULT_CHANNEL:
+                out.append(offset)
+    return out
+
+
 def normalised(config):
     out = bytearray(config)
     out[MSAA:MSAA + 4] = (1).to_bytes(4, "little")
     out[LIGHT_BITS] &= ~PER_PIXEL_LIGHT & 0xFF
+    for offset in unread_channel_halves(config):
+        out[offset:offset + COLOR_CHANNEL_SIZE] = DEFAULT_CHANNEL
     return bytes(out)
 
 
@@ -214,6 +281,8 @@ def seed_problem(row, version):
         return f"msaaSamples {u32(config, MSAA)}, expected 1"
     if config[LIGHT_BITS] & PER_PIXEL_LIGHT:
         return "perPixelLight set, expected 0"
+    if unread_channel_halves(config):
+        return "a colour channel half no stage reads is set"
     return None
 
 
@@ -249,7 +318,7 @@ def read_source(path, version, epoch, seeds, excluded):
     merged, merge_lines = merged_seeds(rows, excluded)
     dropped = collections.Counter()
     mine = set()
-    msaa = light = 0
+    msaa = light = halves = 0
     for row in rows:
         reason = drop_reason(row, version, merged)
         if reason:
@@ -258,6 +327,7 @@ def read_source(path, version, epoch, seeds, excluded):
         config = row[4]
         msaa += u32(config, MSAA) != 1
         light += bool(config[LIGHT_BITS] & PER_PIXEL_LIGHT)
+        halves += bool(unread_channel_halves(config))
         config = normalised(config)
         mine.add(config)
         keep(seeds, config, row[5])
@@ -268,7 +338,8 @@ def read_source(path, version, epoch, seeds, excluded):
         print(line)
     for reason, n in dropped.most_common():
         print(f"  dropped {n}: {reason}")
-    print(f"  normalised: msaaSamples set to 1 on {msaa} rows, perPixelLight cleared on {light}")
+    print(f"  normalised: msaaSamples set to 1 on {msaa} rows, perPixelLight cleared on {light}, "
+          f"unread channel halves reset on {halves}")
     return mine
 
 

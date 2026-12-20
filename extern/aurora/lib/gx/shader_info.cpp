@@ -156,6 +156,49 @@ u32 line_texcoord_mask() noexcept {
 }
 } // namespace
 
+// ShaderInfo::readColorChannels from the stages: a stage's RASC reads the components its raster
+// swap puts in rgb, its RASA (colour or alpha input) the one the swap puts in alpha, each the
+// channel's colour half (red, green, blue) or alpha half. A PBR draw keeps both halves of each
+// sampled channel, as pbr_func reads them; build_shader_info marks a texgen's colour source.
+static void read_raster_halves(const ShaderConfig& config, ShaderInfo& info) noexcept {
+  const auto mark = [&info](u32 channel, GXTevColorChan comp) {
+    info.readColorChannels.set(comp == GX_CH_ALPHA ? channel + GX_ALPHA0 : channel);
+  };
+  for (int i = 0; i < config.tevStageCount; ++i) {
+    const auto& stage = config.tevStages[i];
+    if (stage.channelId == GX_COLOR_NULL || stage.channelId == GX_COLOR_ZERO ||
+        is_alpha_bump_channel(stage.channelId)) {
+      continue;
+    }
+    const u32 channel = color_channel(stage.channelId);
+    const auto& swap = config.tevSwapTable[stage.tevSwapRas];
+    const auto& c = stage.colorPass;
+    for (const GXTevColorArg arg : {c.a, c.b, c.c, c.d}) {
+      if (arg == GX_CC_RASC) {
+        mark(channel, swap.red);
+        mark(channel, swap.green);
+        mark(channel, swap.blue);
+      } else if (arg == GX_CC_RASA) {
+        mark(channel, swap.alpha);
+      }
+    }
+    const auto& a = stage.alphaPass;
+    for (const GXTevAlphaArg arg : {a.a, a.b, a.c, a.d}) {
+      if (arg == GX_CA_RASA) {
+        mark(channel, swap.alpha);
+      }
+    }
+  }
+  if (config.pbr != 0) {
+    for (int i = 0; i < info.sampledColorChannels.size(); ++i) {
+      if (info.sampledColorChannels.test(i)) {
+        info.readColorChannels.set(i);
+        info.readColorChannels.set(i + GX_ALPHA0);
+      }
+    }
+  }
+}
+
 ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
   ZoneScoped;
 
@@ -258,19 +301,26 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
     if (tcg.type >= GX_TG_BUMP0 && tcg.type <= GX_TG_BUMP7) {
       continue;
     }
+    // A texgen takes the whole colour: both halves.
     if (tcg.src == GX_TG_COLOR0) {
       info.sampledColorChannels.set(0);
+      info.readColorChannels.set(GX_COLOR0);
+      info.readColorChannels.set(GX_ALPHA0);
     } else if (tcg.src == GX_TG_COLOR1) {
       info.sampledColorChannels.set(1);
+      info.readColorChannels.set(GX_COLOR1);
+      info.readColorChannels.set(GX_ALPHA1);
     }
   }
+  read_raster_halves(config, info);
 
   info.uniformSize += info.loadsTevReg.count() * sizeof(Vec4<float>);
   for (int i = 0; i < info.sampledColorChannels.size(); ++i) {
     if (info.sampledColorChannels.test(i)) {
       const auto& cc = config.colorChannels[i];
       const auto& cca = config.colorChannels[i + GX_ALPHA0];
-      if (cc.lightingEnabled || cca.lightingEnabled) {
+      if ((info.readColorChannels.test(i) && cc.lightingEnabled) ||
+          (info.readColorChannels.test(i + GX_ALPHA0) && cca.lightingEnabled)) {
         info.lightingEnabled = true;
       }
     }
@@ -282,18 +332,22 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
   for (int i = 0; i < info.sampledColorChannels.size(); ++i) {
     if (info.sampledColorChannels.test(i)) {
       const auto& cc = config.colorChannels[i];
-      if (cc.lightingEnabled && cc.ambSrc == GX_SRC_REG) {
-        info.uniformSize += sizeof(Vec4<float>);
-      }
-      if (cc.matSrc == GX_SRC_REG) {
-        info.uniformSize += sizeof(Vec4<float>);
+      if (info.readColorChannels.test(i)) {
+        if (cc.lightingEnabled && cc.ambSrc == GX_SRC_REG) {
+          info.uniformSize += sizeof(Vec4<float>);
+        }
+        if (cc.matSrc == GX_SRC_REG) {
+          info.uniformSize += sizeof(Vec4<float>);
+        }
       }
       const auto& cca = config.colorChannels[i + GX_ALPHA0];
-      if (cca.lightingEnabled && cca.ambSrc == GX_SRC_REG) {
-        info.uniformSize += sizeof(Vec4<float>);
-      }
-      if (cca.matSrc == GX_SRC_REG) {
-        info.uniformSize += sizeof(Vec4<float>);
+      if (info.readColorChannels.test(i + GX_ALPHA0)) {
+        if (cca.lightingEnabled && cca.ambSrc == GX_SRC_REG) {
+          info.uniformSize += sizeof(Vec4<float>);
+        }
+        if (cca.matSrc == GX_SRC_REG) {
+          info.uniformSize += sizeof(Vec4<float>);
+        }
       }
     }
   }
@@ -386,12 +440,23 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
 // rows, 81 built a pipeline another row already had (tools/pipeline_key_audit.cpp). The game leaves
 // lighting set on a channel no stage reads, a texgen no stage samples, and a stage's channel when it
 // reads no rasterized colour. Those reset here, as does a texgen's matrix (the shader reads it from
-// texcoord_scale[i].z). Not channel 1 of a PBR draw, nor stage 0's channel:
+// texcoord_scale[i].z), and the half of a read channel no stage reads (readColorChannels): a
+// stage's RASC takes the colour half alone, and the game leaves the alpha half's source, vertex or
+// register, as the last material set it (Echoes' 12-19 boss run: 42 misses were such copies of
+// pipelines the tour drew). Not channel 1 of a PBR draw, nor stage 0's channel:
 // pbr_func tells its projected-shadow stage by them whatever the stage reads.
 void pipeline_unused_inputs(ShaderConfig& config) noexcept {
   const auto info = build_shader_info(config);
   for (int i = 0; i < info.sampledColorChannels.size(); ++i) {
-    if (info.sampledColorChannels.test(i) || (i == 1 && config.pbr != 0)) {
+    if (info.sampledColorChannels.test(i)) {
+      for (const int half : {i, i + static_cast<int>(GX_ALPHA0)}) {
+        if (!info.readColorChannels.test(half)) {
+          config.colorChannels[half] = {};
+        }
+      }
+      continue;
+    }
+    if (i == 1 && config.pbr != 0) {
       continue;
     }
     config.colorChannels[i] = {};
@@ -493,21 +558,26 @@ static void fill_uniform(ByteBuffer& buf, const ShaderInfo& info, uint32_t* clip
     if (!info.sampledColorChannels.test(i)) {
       continue;
     }
+    // The halves the shader reads (readColorChannels), as build_shader_info sized them.
     const auto& ccc = g_gxState.colorChannelConfig[i];
     const auto& ccs = g_gxState.colorChannelState[i];
-    if (ccc.lightingEnabled && ccc.ambSrc == GX_SRC_REG) {
-      buf.append(ccs.ambColor);
-    }
-    if (ccc.matSrc == GX_SRC_REG) {
-      buf.append(ccs.matColor);
+    if (info.readColorChannels.test(i)) {
+      if (ccc.lightingEnabled && ccc.ambSrc == GX_SRC_REG) {
+        buf.append(ccs.ambColor);
+      }
+      if (ccc.matSrc == GX_SRC_REG) {
+        buf.append(ccs.matColor);
+      }
     }
     const auto& ccca = g_gxState.colorChannelConfig[i + GX_ALPHA0];
     const auto& ccsa = g_gxState.colorChannelState[i + GX_ALPHA0];
-    if (ccca.lightingEnabled && ccca.ambSrc == GX_SRC_REG) {
-      buf.append(ccsa.ambColor);
-    }
-    if (ccca.matSrc == GX_SRC_REG) {
-      buf.append(ccsa.matColor);
+    if (info.readColorChannels.test(i + GX_ALPHA0)) {
+      if (ccca.lightingEnabled && ccca.ambSrc == GX_SRC_REG) {
+        buf.append(ccsa.ambColor);
+      }
+      if (ccca.matSrc == GX_SRC_REG) {
+        buf.append(ccsa.matColor);
+      }
     }
   }
   if (info.usesTevKonst) {

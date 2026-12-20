@@ -835,6 +835,10 @@ struct ShaderInfo {
   std::bitset<MaxTextures> sampledTextures;
   u8 tevStageCount = 0; // the tev_konst uniform's length (usesTevKonst)
   std::bitset<MaxColorChannels / 2> sampledColorChannels;
+  // The halves of the sampled channels the shader reads, indexed as ShaderConfig::colorChannels
+  // (COLOR0, COLOR1, ALPHA0, ALPHA1): a stage's RASC takes the colour half alone unless its raster
+  // swap puts alpha in rgb, RASA the alpha half alone. Only these key, size and fill the uniform.
+  std::bitset<MaxColorChannels> readColorChannels;
   std::bitset<MaxTevRegs> loadsTevReg;
   std::bitset<MaxTevRegs> writesTevReg;
   std::bitset<MaxPTTexMtx> usesPTTexMtx;

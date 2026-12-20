@@ -1,5 +1,65 @@
 # PrimedGun Echoes: engineering notes
 
+## Colour channel halves no stage reads stop keying pipelines; the player's 12-20 run (2026-12-20)
+
+The boss entry below ends with 42 of the player's boss rows that differ from a tour row only in
+ALPHA0's material source, in shaders that read no rasterised alpha. A colour channel has two
+halves, colour (COLOR0/1) and alpha (ALPHA0/1), each with its own material and ambient sources,
+lighting function and lights. `pipeline_unused_inputs` reset a channel no stage samples, but a
+sampled channel kept both halves in the key, so an unread half still split pipelines.
+
+What changed:
+
+- `ShaderInfo::readColorChannels` (`gx.hpp`) holds the halves the shader reads, indexed as
+  `ShaderConfig::colorChannels` (COLOR0, COLOR1, ALPHA0, ALPHA1). `read_raster_halves`
+  (`shader_info.cpp`) marks them from each stage's raster channel and swap table: GX_CC_RASC
+  reads the components the swap's red, green and blue pick, GX_CC_RASA and GX_CA_RASA the one its
+  alpha picks, and a component that is GX_CH_ALPHA is the alpha half. A texgen from COLOR0/1 and
+  a PBR config read both halves.
+- `pipeline_unused_inputs` resets each unread half of a sampled channel to its default. It runs
+  when a pipeline is populated and when a cached row loads, so old caches and lists land on the
+  new keys.
+- Only read halves size and fill the uniform (`build_shader_info`, `fill_uniform`), count for
+  per-pixel lighting, and get lighting code in the generator (`shader.cpp`). The vertex output
+  and the `rast` values start at zero, so a half the shader skips is zero, and no stage reads it.
+- `tools/primedgun_seed.py` resets the same halves when it builds a list
+  (`unread_channel_halves`), and `check` reports a row that still sets one. It is conservative:
+  a texgen with any colour source keeps both halves, so it never resets a half the C++ keeps.
+
+Effect, checked on Windows:
+
+- The list: halves reset on 11395 of its 19466 rows. `pipeline_key_audit --check-unused` on it:
+  0 rows changed by the load, keys 38932 -> 35652 over both lighting settings.
+- The player's 12-19 boss run: it now adds 360 rows to the 18808-row list (390 before), the
+  boss steps draw 246 of them, so 114 misses (144 before). 30 of the 42 rows match a tour row
+  now. The other 12 also differ in channel 0, which no stage samples: the load's older reset
+  already makes them one pipeline, the seed tool only keeps them as separate rows. The 16 rows
+  that read rasterised alpha are different shaders and stay.
+- Compile-only of the whole list: D3D12 4610 pipelines in 48 s, Vulkan 23.7 s, Vulkan with
+  `per_pixel_lighting=1` 25.6 s. None failed, and no Dawn error or validation line.
+- A flat desk run through 05_temple_federationsite, 06_temple_sacredpath_dark, 01_temple_hive01
+  and 11_temple_grandpuzzle: 11 screenshots render as before, no error lines.
+- `ctest --test-dir build/vr -L port`: 76 passed.
+- Not seen in the headset yet: the shader change is unverified there.
+
+Found on the way, not changed: the list keeps its rows as captured, before the load's
+transforms (fog, konst selections, dst alpha, alpha compare, unused inputs). 8880 rows keep a
+stage channel no input reads and 6626 a texgen matrix. Through the C++ rewrite the 19466 rows are
+6841 distinct keys, which is what the Quest's start shows (about 13000 candidate rows, 4726
+pipelines ready). It costs file size only: rows that load to one key make one pipeline.
+
+`pipeline_key_audit` builds on Windows now. Its fork-based field audit prints that it needs Linux
+or macOS, and the per-pixel lighting entry became the bits of the byte after `hudSample`
+(perPixelLight, clipPlane, shell, pbrCut, pbrThermal, clipPlaneFade).
+
+**The player's runs on 12-20** (beta.4, 19466-row list):
+
+- Session 1: 4726 pipelines ready 10.2 s after startup; no Dawn miss, at startup or in play.
+- Session 2: 4726 ready in 11.2 s, no Dawn miss at startup; in play 6 new pipelines, 22 Dawn
+  misses and 3 waits of the draw thread, 517 ms in all: 08_swamp_grappleguardian_dark 2 (299 ms), 06_temple_sacredpath_dark 1 (218 ms).
+- The export merged with the new reset: the list is 19478 rows (80.9 MB, xz 555 KiB);
+  `primedgun_seed.py check` is clean.
+
 ## Boss steps in the shader tour (2026-12-20)
 
 The tour's kills leave bosses asleep (`NOT_WOKEN`), and 287 of the 316 misses in the player's run
@@ -148,8 +208,8 @@ steps drew or the list holds, and differ in other state:
   register in the tour's). 42 of them read no rasterised alpha in any stage (no GX_CC_RASA, no
   GX_CA_RASA), so that byte splits the keys of one shader. `pipeline_unused_inputs` resets a
   colour channel no stage reads, but channel 0 counts as read when only its colour is. Resetting
-  the alpha half on its own would let those rows share the tour's pipelines. It changes cache
-  keys, so it is not done here.
+  the alpha half on its own lets those rows share the tour's pipelines: done in the entry
+  above.
 - 39 differ only in alpha writes (alphaUpdate, byte 2786). The rest differ in blend, dstAlpha or
   depth state.
 

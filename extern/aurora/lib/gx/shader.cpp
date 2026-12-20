@@ -4076,23 +4076,26 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
 
     const auto& cc = config.colorChannels[i];
     const auto& cca = config.colorChannels[i + GX_ALPHA0];
-    if (cc.lightingEnabled && cc.ambSrc == GX_SRC_REG) {
+    // Only the halves a stage reads (ShaderInfo::readColorChannels); the other stays zero.
+    const bool colorHalf = info.readColorChannels.test(i);
+    const bool alphaHalf = info.readColorChannels.test(i + GX_ALPHA0);
+    if (colorHalf && cc.lightingEnabled && cc.ambSrc == GX_SRC_REG) {
       uniBufAttrs += fmt::format("\n    cc{0}_amb: vec4f,", i);
     }
-    if (cc.matSrc == GX_SRC_REG) {
+    if (colorHalf && cc.matSrc == GX_SRC_REG) {
       uniBufAttrs += fmt::format("\n    cc{0}_mat: vec4f,", i);
     }
-    if (cca.lightingEnabled && cca.ambSrc == GX_SRC_REG) {
+    if (alphaHalf && cca.lightingEnabled && cca.ambSrc == GX_SRC_REG) {
       uniBufAttrs += fmt::format("\n    cc{0}a_amb: vec4f,", i);
     }
-    if (cca.matSrc == GX_SRC_REG) {
+    if (alphaHalf && cca.matSrc == GX_SRC_REG) {
       uniBufAttrs += fmt::format("\n    cc{0}a_mat: vec4f,", i);
     }
 
     // Output vertex color if necessary
     if (config.perPixelLight) {
-      if ((cc.lightingEnabled && cc.ambSrc == GX_SRC_VTX) || cc.matSrc == GX_SRC_VTX ||
-          (cca.lightingEnabled && cca.ambSrc == GX_SRC_VTX) || cca.matSrc == GX_SRC_VTX) {
+      if ((colorHalf && ((cc.lightingEnabled && cc.ambSrc == GX_SRC_VTX) || cc.matSrc == GX_SRC_VTX)) ||
+          (alphaHalf && ((cca.lightingEnabled && cca.ambSrc == GX_SRC_VTX) || cca.matSrc == GX_SRC_VTX))) {
         vtxOutAttrs += fmt::format("\n    @location({}) clr{}: vec4f,", vtxOutIdx++, i);
         vtxXfrAttrs += fmt::format("\n    out.clr{} = {};", i, vtx_attr(config, static_cast<GXAttr>(GX_VA_CLR0 + i)));
       }
@@ -4100,12 +4103,20 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
 
     if (config.perPixelLight) {
       fragmentFnPre += fmt::format("\n    var rast{}: vec4f;", i);
-      fragmentFnPre += lighting_func(config, cc, i, false);
-      fragmentFnPre += lighting_func(config, cca, i, true);
+      if (colorHalf) {
+        fragmentFnPre += lighting_func(config, cc, i, false);
+      }
+      if (alphaHalf) {
+        fragmentFnPre += lighting_func(config, cca, i, true);
+      }
     } else {
       vtxOutAttrs += fmt::format("\n    @location({}) cc{}: vec4f,", vtxOutIdx++, i);
-      vtxXfrAttrs += lighting_func(config, cc, i, false);
-      vtxXfrAttrs += lighting_func(config, cca, i, true);
+      if (colorHalf) {
+        vtxXfrAttrs += lighting_func(config, cc, i, false);
+      }
+      if (alphaHalf) {
+        vtxXfrAttrs += lighting_func(config, cca, i, true);
+      }
       fragmentFnPre += fmt::format("\n    var rast{0} = in.cc{0};", i);
     }
   }
