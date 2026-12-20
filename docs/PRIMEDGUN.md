@@ -1,3 +1,35 @@
+## Compile Shaders keeps the Dawn cache; the player's 12-20 afternoon run (2026-12-20)
+
+The player ran Compile Shaders from the launcher at 15:07 (13 s, warm) and played. Start: 4702
+pipelines ready 9.9 s after startup, 9 Dawn misses in the startup compile. Compile Shaders had pruned
+them: aurora's prune after the startup compile (`cache_prune`) deletes every Dawn row the compile did
+not read, and a compile-only run reads none of the rows only the game's own frames use (its
+presentation pipelines). Prime 1 showed the same 9 after its compile and none at the start after.
+Now `AuroraConfig::gpuCacheNoPrune`, set for `--compile-shaders`, skips that prune; the aged prune
+still caps the file. PC, scratch folders: 4616 pipelines in 30.3 s, then 2.3 s with 0 misses and no
+prune.
+
+In play: 16 new pipelines, 8 waits of the draw thread, 882 ms in all (none over 173 ms), one 251 ms
+frame; 11 of them in context 1. Not looked at yet: it needs the player's export, and their launcher
+was open.
+
+A Compile Shaders run on the Quest could lose the device when the shell hid the launcher's task and
+showed it again (the headset waking or taken off): Android destroys the compile window's surface and
+waits for its swapchain to go, and the compile loop, which draws no frame, never released it, so the
+next surface refresh reconfigured the dead one (VK_ERROR_SURFACE_LOST_KHR; seen in Prime 1's check).
+The loop now calls `aurora_release_lost_surface()` each turn.
+
+Quest 3, the new APK, data kept, with the headset put to sleep 4 s into a Compile Shaders run and woken
+5 s later (scratchpad `compile_hide_check.py`): the shell stopped the compile window twice; on waking a
+new surface came up and the compile ended normally, 4718 pipelines in 11.8 s (4702 at the player's
+start, 16 more from their run), 0 Dawn misses, no prune. The compile threads go on while the window is
+hidden; only the main loop and its count wait.
+
+Prime 1's list now holds its sun-shadow rows (its PORT_NOTES.md). Echoes draws no sun shadow: no
+recorded cache holds a shadow row.
+
+`ctest -L port` 76/76. APK installed (data kept). Unverified in the headset by the player.
+
 ## Compile Shaders runs behind the Quest launcher (2026-12-20)
 
 The player pressed Compile Shaders and saw the game's ImGui progress bar in a panel over the launcher,

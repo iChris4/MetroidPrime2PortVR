@@ -559,7 +559,7 @@ PortPaths ResolveAndroidPaths() {
 //
 // It runs *before* `aurora_initialize`, and that is deliberate: the system picker covers the
 // app and destroys its surface, which is why MP1 drops its swapchain by hand while a dialog is
-// up (`aurora_release_lost_surface`, which this snapshot of Aurora does not export). Before the
+// up (`aurora_release_lost_surface`, which Compile Shaders' loop below calls too). Before the
 // window exists there is no swapchain to lose, and the copy of a 1.4 GB image - minutes on a
 // phone - runs before the renderer is up rather than during a frame.
 //
@@ -1150,6 +1150,11 @@ int RunShaderCompileOnly(const std::string& userFolder) {
     if (queued == 0) {
       break;
     }
+    // Nothing draws a frame here: when the shell hides this window (the headset taken off, the
+    // panel put away) Android destroys its surface and waits for the swapchain to go, and one
+    // left on the dead window loses the device at the next surface refresh (2026-12-20, a desk
+    // compile after the headset woke: VK_ERROR_SURFACE_LOST_KHR, the game aborted).
+    aurora_release_lost_surface();
     SDL_Delay(50);
   }
   uint64_t hits = 0;
@@ -1606,6 +1611,9 @@ int main(int argc, char** argv) {
 #endif
   config.pipelineCacheExtraSeedStereo = vrStartup == PortVr::OpenXRStartupResult::Prepared ||
                                         port::EnvFlag("MP2_PIPELINE_SEED_EYES", false) || compileForHeadset;
+  // A compile-only run never draws a frame: the Dawn rows of the game's own pipelines (its
+  // presentation, 9 on the Quest 3) would look stale to the prune after its compile.
+  config.gpuCacheNoPrune = compileOnly;
   if (vrStartup == PortVr::OpenXRStartupResult::Unavailable) {
     std::fprintf(stderr, "port: OpenXR unavailable: %s\n", PortVr::OpenXRLastError().c_str());
     if (PortVr::GetVrSettings().required) {
