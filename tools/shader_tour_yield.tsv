@@ -3,10 +3,10 @@
 # steps whose `new` is above 0 and the steps this file does not list; --all runs them all.
 # list 16.3.1
 step	new	used	seconds	detail
-boot:3bfa3eff	126	126	5	
+boot:3bfa3eff	126	126	6	
 beams:3bfa3eff	0	490	37	
 visit:3bfa3eff:62b0d67d	4	380	12	
-cine:62b0d67d:000000dd.MAXR	2	278	17	
+cine:62b0d67d:000000dd.MAXR	0	278	17	
 cine:62b0d67d:00000103.MAXR	0	148	16	no camera
 cine:62b0d67d:00000064.ZERO	0	141	5	
 cine:62b0d67d:00000104.ZERO	0	137	5	
@@ -48,7 +48,7 @@ visit:3bfa3eff:686f5a1b	0	412	14
 kills:3bfa3eff:686f5a1b	2	206	5	MNNG/9DE6CFF3.0
 ride:686f5a1b:000d001b	0	142	6	
 visit:3bfa3eff:ee4732be	0	404	14	
-kills:3bfa3eff:ee4732be	4	216	9	PIRT/8169653A.3,PIRT/8169653A.1
+kills:3bfa3eff:ee4732be	2	216	9	PIRT/8169653A.3,PIRT/8169653A.1
 visit:3bfa3eff:a391c9ab	0	396	14	
 visit:3bfa3eff:5b92d146	0	316	14	
 visit:3bfa3eff:1d7bd3ae	0	247	14	
@@ -60,8 +60,8 @@ cine:1461dc2f:00120035.ZERO	0	123	13
 cine:1461dc2f:0012004a.ZERO	0	123	22	nothing new
 visit:3bfa3eff:d627000b	0	450	14	
 cine:d627000b:00130126.ZERO	0	136	7	
-cine:d627000b:00130003.ENTR	40	287	6	
-cine:d627000b:0013009d.ENTR	2	144	6	
+cine:d627000b:00130003.ENTR	38	287	6	
+cine:d627000b:0013009d.ENTR	0	144	6	
 cine:d627000b:001300b9.ENTR	0	156	6	
 visit:3bfa3eff:aa77eaad	0	356	14	
 kills:3bfa3eff:aa77eaad	0	215	6	MING/068D9947.0
@@ -164,7 +164,7 @@ kills:3bfa3eff:645ef243	0	128	5	MTDA/E6C67D77.1
 visit:3bfa3eff:8540cad4	0	256	14	
 visit:3bfa3eff:fc8fc0a4	0	250	14	
 visit:3bfa3eff:749e82e3	0	230	14	
-boot:863fcd72	39	70	5	
+boot:863fcd72	39	70	6	
 beams:863fcd72	0	459	37	
 pause:863fcd72	0	103	6	
 visit:863fcd72:185b40f0	0	288	12	
@@ -183,7 +183,7 @@ cine:a2cb7e32:00020214.ZERO	4	194	12
 cine:a2cb7e32:000200ae.ZERO	0	174	8	
 cine:a2cb7e32:00020049.ZERO	0	115	5	
 cine:a2cb7e32:0002006f.ZERO	0	135	5	
-kills:863fcd72:1a4ddcc0	2	110	5	ATMA/CE829534.0
+kills:863fcd72:1a4ddcc0	4	110	5	ATMA/CE829534.0
 visit:863fcd72:11e50bc6	0	356	14	
 visit:863fcd72:feb7bd27	0	359	14	
 kills:863fcd72:feb7bd27	0	102	5	GBUG/B8D34763.0
@@ -198,8 +198,8 @@ cine:02a01334:000702a7.ZERO	0	204	12
 cine:02a01334:000702c0.ZERO	0	149	5	
 cine:02a01334:00070326.ZERO	0	190	17	nothing new
 cine:02a01334:000700d3.OPEN	0	119	5	
-cine:02a01334:0007007f.ZERO	4	175	7	
-cine:02a01334:000700ba.ZERO	0	154	5	
+cine:02a01334:0007007f.ZERO	0	175	7	
+cine:02a01334:000700ba.ZERO	2	154	5	
 visit:863fcd72:8f01b104	0	332	14	
 cine:8f01b104:00080070.ZERO	0	182	15	
 cine:8f01b104:0008004c.ZERO	0	139	12	
@@ -216,7 +216,7 @@ visit:863fcd72:cbad889b	0	278	14
 visit:863fcd72:d7c3b839	5	385	14	
 cine:d7c3b839:000b0245.ZERO	2	199	20	
 cine:d7c3b839:000b013d.ZERO	2	157	12	
-boot:42b935e4	28	62	5	
+boot:42b935e4	30	64	5	
 beams:42b935e4	0	528	37	
 pause:42b935e4	0	118	6	
 visit:42b935e4:57ce3a52	0	334	12	
@@ -298,7 +298,7 @@ cine:6b77f9bd:001901de.ZERO	2	281	7
 cine:6b77f9bd:001900e9.RATL	0	202	11	no camera
 visit:42b935e4:75fc9aae	0	434	14	
 cine:75fc9aae:001a0043.ZERO	0	192	7	
-cine:75fc9aae:001a009c.DEAD	8	175	11	no camera
+cine:75fc9aae:001a009c.DEAD	2	175	11	no camera
 visit:42b935e4:48e44ef6	0	294	14	
 visit:42b935e4:bf7f572c	0	316	14	
 cine:bf7f572c:001c00e9.ZERO	4	130	6	
@@ -328,7 +328,7 @@ cine:7575048a:002400c8.ZERO	2	301	14
 cine:7575048a:0024038b.ZERO	0	183	12	
 cine:7575048a:0024035b.ZERO	0	232	4	
 cine:7575048a:00240103.ZERO	0	163	5	
-cine:7575048a:002403d6.ZERO	15	197	10	
+cine:7575048a:002403d6.ZERO	12	197	10	
 visit:42b935e4:708387f9	4	397	14	
 visit:42b935e4:ea79522c	0	291	14	
 cine:ea79522c:00260201.ENTR	0	190	16	
@@ -348,9 +348,9 @@ visit:42b935e4:a2f347d1	4	440	14
 cine:a2f347d1:0029001a.CLOS	6	101	7	
 cine:a2f347d1:0029001a.OPEN	0	99	7	
 visit:42b935e4:31c25557	0	132	14	
-cine:31c25557:002a0175.ZERO	0	240	5	
+cine:31c25557:002a0175.ZERO	2	240	5	
 cine:31c25557:002a02fd.ZERO	0	252	7	
-cine:31c25557:002a02d0.MAXR	3	280	7	
+cine:31c25557:002a02d0.MAXR	0	280	7	
 ride:31c25557:002a0123	0	110	6	
 visit:42b935e4:7fef433b	0	284	14	
 kills:42b935e4:7fef433b	0	114	8	WISP/41E770C2.0,SPTR/B46550B0.1
@@ -362,7 +362,7 @@ cine:c68b5b51:002d0015.ZERO	0	158	12
 cine:c68b5b51:002d006a.direct	0	141	10	
 cine:c68b5b51:002d0074.direct	0	141	16	
 visit:42b935e4:ccd9f39e	0	458	14	
-cine:ccd9f39e:002e022e.ZERO	4	354	15	
+cine:ccd9f39e:002e022e.ZERO	0	354	15	
 cine:ccd9f39e:002e03c7.ZERO	0	245	15	
 cine:ccd9f39e:002e00c4.IS00	0	125	6	
 visit:42b935e4:b7dd4006	0	330	14	
@@ -416,20 +416,20 @@ cine:200ef5e7:00460207.IS02	0	112	6
 visit:42b935e4:9318f076	0	248	14	
 cine:9318f076:00470077.ZERO	4	258	5	
 death:42b935e4	0	58	8	
-boot:3dfd2249	2	62	8	
-beams:3dfd2249	8	464	37	
+boot:3dfd2249	4	76	5	
+beams:3dfd2249	2	464	37	
 pause:3dfd2249	0	94	6	
 visit:3dfd2249:6f6515f2	2	280	12	
 cine:6f6515f2:0000005d.ZERO	0	229	15	
 cine:6f6515f2:00000047.ZERO	0	146	12	
 cine:6f6515f2:0000007b.direct	0	135	10	
 cine:6f6515f2:0000007f.direct	0	135	16	
-visit:3dfd2249:27d2c898	16	411	14	
+visit:3dfd2249:27d2c898	0	411	14	
 visit:3dfd2249:7e0be699	0	446	14	
 kills:3dfd2249:7e0be699	0	112	6	SHRD/28B7E4F2.0
-cine:7e0be699:0002017b.ZERO	0	188	7	
+cine:7e0be699:0002017b.ZERO	6	188	7	
 cine:7e0be699:0002013f.SCND	0	151	6	
-visit:3dfd2249:d37c2414	8	406	14	
+visit:3dfd2249:d37c2414	6	406	14	
 visit:3dfd2249:f3ee585f	0	434	14	
 ride:f3ee585f:0004001c	0	138	6	
 visit:3dfd2249:7448931c	0	360	14	
@@ -446,7 +446,7 @@ cine:09decf21:0007012c.ENTR	0	153	8
 ride:09decf21:0007000c	0	154	6	
 visit:3dfd2249:ae1e1339	0	293	14	
 ride:ae1e1339:00080063	0	138	6	
-visit:3dfd2249:e3d5a55e	8	485	14	
+visit:3dfd2249:e3d5a55e	6	485	14	
 kills:3dfd2249:e3d5a55e	8	156	3	SHRK/E5F9B095.0
 cine:e3d5a55e:00090102.ZERO	0	156	6	
 visit:3dfd2249:0caaeec6	0	305	14	
@@ -454,7 +454,7 @@ visit:3dfd2249:c1c28706	0	437	14
 cine:c1c28706:000b00ab.ZERO	0	102	6	
 cine:c1c28706:000b00c1.ZERO	0	87	6	
 visit:3dfd2249:54daef57	0	378	14	
-kills:3dfd2249:54daef57	0	138	11	SPBP/AD9F4595.0,SPBT/A6690D17.0,SPBB/83141A1F.0
+kills:3dfd2249:54daef57	6	138	11	SPBP/AD9F4595.0,SPBT/A6690D17.0,SPBB/83141A1F.0
 visit:3dfd2249:0253782d	0	362	14	
 kills:3dfd2249:0253782d	56	296	5	SPOR/3AD6D2ED.1
 cine:0253782d:000d008c.ZERO	2	151	6	
@@ -484,7 +484,7 @@ cine:e838fa18:001800a1.ENTR	0	270	11
 cine:e838fa18:00180176.OPEN	0	125	6	
 cine:e838fa18:001801ce.ZERO	0	97	6	
 cine:e838fa18:00180008.DEAD	0	148	14	sequences activated
-cine:e838fa18:00180046.DEAD	2	106	11	no camera
+cine:e838fa18:00180046.DEAD	0	106	11	no camera
 visit:3dfd2249:e597e4f9	0	290	14	
 visit:3dfd2249:9a777442	0	172	14	
 cine:9a777442:001a0041.ZERO	0	129	14	
@@ -502,12 +502,12 @@ cine:a49a572f:001c01f8.ZERO	0	209	4
 cine:a49a572f:001c021e.ZERO	0	144	4	
 cine:a49a572f:001c016e.RATL	0	109	11	no camera
 visit:3dfd2249:839dc4f6	0	286	14	
-visit:3dfd2249:80e67f90	12	411	14	
+visit:3dfd2249:80e67f90	16	411	14	
 visit:3dfd2249:5dfa32db	0	345	14	
 cine:5dfa32db:001f0055.SCND	0	128	7	
 ride:5dfa32db:001f0066	0	113	6	
 visit:3dfd2249:3663b195	0	324	14	
-cine:3663b195:002003cf.ZERO	11	297	14	
+cine:3663b195:002003cf.ZERO	9	297	14	
 cine:3663b195:00200460.ZERO	0	272	14	
 cine:3663b195:0020056d.ZERO	13	324	41	nothing new
 visit:3dfd2249:cf659f4e	0	371	14	
@@ -530,7 +530,7 @@ cine:11c4526b:00270067.CLOS	3	193	19	nothing new
 cine:11c4526b:00270067.OPEN	0	86	7	
 visit:3dfd2249:d5b5b066	0	392	14	
 kills:3dfd2249:d5b5b066	30	134	3	BLOG/214AEE10.0
-cine:d5b5b066:002801ab.ZERO	2	122	6	
+cine:d5b5b066:002801ab.ZERO	0	122	6	
 cine:d5b5b066:002801b7.ZERO	0	119	6	
 cine:d5b5b066:002801bf.ZERO	0	119	6	
 cine:d5b5b066:002801cb.ZERO	0	117	6	
@@ -588,10 +588,10 @@ visit:3dfd2249:fb628dcb	0	355	14
 cine:fb628dcb:003800ed.ZERO	0	132	6	
 ride:fb628dcb:00380053	0	176	6	
 visit:3dfd2249:cebac0bd	0	402	14	
-cine:cebac0bd:00390133.ZERO	12	341	14	
+cine:cebac0bd:00390133.ZERO	20	341	14	
 cine:cebac0bd:0039016c.ZERO	0	115	9	
 ride:cebac0bd:00390002	0	130	6	
-visit:3dfd2249:c8a84b98	20	527	14	
+visit:3dfd2249:c8a84b98	15	527	14	
 kills:3dfd2249:c8a84b98	0	172	6	PIRT/8169653A.3
 cine:c8a84b98:003a002d.ZERO	0	156	6	
 cine:c8a84b98:003a00fb.ZERO	8	174	7	
@@ -615,7 +615,7 @@ visit:3dfd2249:e150fb4d	0	304	14
 visit:3dfd2249:66f6300e	0	325	14	
 visit:3dfd2249:63190a61	0	309	14	
 visit:3dfd2249:bbe4b3ae	0	329	14	
-kills:3dfd2249:bbe4b3ae	10	292	8	GRCH/09ED9CDE.2,STOD/E7BFFA17.0
+kills:3dfd2249:bbe4b3ae	7	292	8	GRCH/09ED9CDE.2,STOD/E7BFFA17.0
 ride:bbe4b3ae:0041009a	0	139	6	
 visit:3dfd2249:96a6e17e	0	310	14	
 cine:96a6e17e:0042008b.ZERO	0	157	8	
@@ -625,7 +625,7 @@ cine:bf0ee428:00450090.ZERO	0	242	15
 cine:bf0ee428:00450068.ZERO	1	162	12	
 cine:bf0ee428:0045002f.direct	0	151	10	
 cine:bf0ee428:00450039.direct	0	155	16	
-boot:1baa96c2	6	53	8	
+boot:1baa96c2	9	72	5	
 beams:1baa96c2	0	503	37	
 pause:1baa96c2	0	100	6	
 visit:1baa96c2:d24b673d	0	319	12	
@@ -666,7 +666,7 @@ kills:1baa96c2:5571e89e	0	112	8	CSplitterMainChassis,CSplitterCommandModule
 cine:5571e89e:000a0185.SCND	0	160	7	
 ride:5571e89e:000a0013	0	143	6	
 visit:1baa96c2:914f1381	0	430	14	
-cine:914f1381:000b0376.ZERO	189	391	7	
+cine:914f1381:000b0376.ZERO	187	391	7	
 ride:914f1381:000b0004	0	271	6	
 visit:1baa96c2:7b94b06b	0	294	14	
 kills:1baa96c2:7b94b06b	0	206	5	EPRT/6B45F06D.1
@@ -776,7 +776,7 @@ cine:a92f00b3:0035005c.ZERO	6	218	13
 cine:a92f00b3:003502ad.ZERO	0	186	17	nothing new
 visit:1baa96c2:baf94a13	0	474	14	
 cine:baf94a13:0036005b.ZERO	2	352	10	
-cine:baf94a13:00360069.ZERO	8	306	9	
+cine:baf94a13:00360069.ZERO	7	306	9	
 cine:baf94a13:00360089.ZERO	0	200	10	
 cine:baf94a13:00360077.direct	8	220	8	
 cine:baf94a13:0036007d.direct	0	170	14	
@@ -784,7 +784,7 @@ visit:1baa96c2:0d032a6a	2	395	14
 cine:0d032a6a:003700c5.ZERO	6	148	19	nothing new
 cine:0d032a6a:00370097.ZERO	0	288	7	
 cine:0d032a6a:00370249.ZERO	0	199	19	
-cine:0d032a6a:00370125.ZERO	7	153	4	
+cine:0d032a6a:00370125.ZERO	4	153	4	
 cine:0d032a6a:00370191.ZERO	0	132	5	
 cine:0d032a6a:00370196.ZERO	0	131	5	
 cine:0d032a6a:003701bd.ZERO	0	145	5	
@@ -810,10 +810,10 @@ cine:df073157:003d000d.ZERO	4	272	7
 visit:1baa96c2:57134dc2	0	251	14	
 cine:57134dc2:003e0013.ZERO	2	120	26	
 visit:1baa96c2:f1df78dc	0	377	14	
-cine:f1df78dc:003f0071.ZERO	1	319	16	
+cine:f1df78dc:003f0071.ZERO	0	319	16	
 visit:1baa96c2:2decc318	0	278	14	
 cine:2decc318:00400151.ZERO	6	290	19	
-cine:5d3a0001:0041039e.ZERO	46	264	12	
+cine:5d3a0001:0041039e.ZERO	44	264	12	
 cine:5d3a0001:004101be.ZERO	3	220	11	
 cine:5d3a0001:004102c1.ZERO	0	200	6	
 cine:5d3a0001:004100bd.ZERO	0	260	8	
@@ -841,7 +841,7 @@ cine:d7c3b839:000b0141.ZERO	2	165	8
 death:863fcd72	10	147	11	
 cine:db7b2ced:00080169.ZERO	0	129	4	
 cine:6b77f9bd:00190120.ZERO	0	166	17	
-cine:75fc9aae:001a00e0.ZERO	4	267	10	
+cine:75fc9aae:001a00e0.ZERO	6	267	10	
 cine:bf7f572c:001c0089.ZERO	2	253	16	
 cine:7575048a:002401a8.ZERO	0	197	10	
 cine:02fc3717:00270056.ZERO	0	281	7	
@@ -860,7 +860,7 @@ death:3dfd2249	2	185	11
 cine:c0113ce8:0014051b.ZERO	0	149	5	
 cine:52254361:002c01cc.CLOS	0	191	4	
 cine:0d032a6a:0037006d.ZERO	39	233	5	
-visit:1baa96c2:5d3a0001	2	417	14	
+visit:1baa96c2:5d3a0001	0	417	14	
 death:1baa96c2	0	106	9	
 pause:light:right	0	124	7	
 pause:light:left	0	148	8	
@@ -1347,7 +1347,7 @@ shots:3dfd2249:858eecd3	0	112	17	door
 suits:3dfd2249:0740b4d3	0	192	6	
 lefthand:3dfd2249:0740b4d3	0	204	10	
 shots:3dfd2249:0740b4d3	0	87	17	door
-suits:3dfd2249:282b587f	0	302	6	
+suits:3dfd2249:282b587f	4	302	6	
 lefthand:3dfd2249:282b587f	0	328	10	
 shots:3dfd2249:282b587f	0	138	17	door
 suits:3dfd2249:75f158ff	0	232	6	
@@ -1679,7 +1679,7 @@ lefthand:1baa96c2:2735236b	0	174	10
 shots:1baa96c2:2735236b	0	132	17	door
 suits:1baa96c2:22b5442e	0	160	6	
 lefthand:1baa96c2:22b5442e	0	178	10	
-shots:1baa96c2:22b5442e	8	240	17	door
+shots:1baa96c2:22b5442e	0	240	17	door
 suits:1baa96c2:f3fa4121	0	146	6	
 lefthand:1baa96c2:f3fa4121	0	156	10	
 shots:1baa96c2:f3fa4121	0	126	17	door
@@ -1698,11 +1698,11 @@ shots:1baa96c2:f1df78dc	0	130	17	door
 suits:1baa96c2:2decc318	0	132	6	
 lefthand:1baa96c2:2decc318	0	142	10	
 shots:1baa96c2:2decc318	0	114	17	door
-suits:1baa96c2:5d3a0001	296	573	12	
+suits:1baa96c2:5d3a0001	295	573	12	
 lefthand:1baa96c2:5d3a0001	0	434	10	
 shots:1baa96c2:5d3a0001	0	204	10	no door
 suits:1baa96c2:9d804955	0	342	10	
-lefthand:1baa96c2:9d804955	0	164	10	
+lefthand:1baa96c2:9d804955	2	164	10	
 shots:1baa96c2:9d804955	0	104	10	no door
 map:3bfa3eff	18	137	14	
 map:863fcd72	0	116	14	
@@ -1721,5 +1721,20 @@ grapple:3dfd2249:629790f4	2	508	33	1 points
 grapple:1baa96c2:f24ef6b4	0	435	33	1 points
 grapple:1baa96c2:5076f9cb	22	510	60	2 points
 grapple:1baa96c2:6c363cd4	4	521	115	4 points
-grapple:1baa96c2:55c479eb	1	456	87	3 points
+grapple:1baa96c2:55c479eb	0	456	87	3 points
 grapple:1baa96c2:1df13149	0	388	114	4 points
+boss:darksamus3	33	637	167	credits after areas 42,47,50,53,56
+boss:alphasplinter	2	255	117	
+boss:emperoring	7	376	362	
+boss:bombguardian	2	257	130	
+boss:jumpguardian	0	335	137	
+boss:amorbis	12	418	247	
+boss:darksamus1	241	724	128	
+boss:alphablogg	0	247	109	
+boss:grappleguardian	0	290	101	
+boss:boostguardian	4	405	298	
+boss:chykka	26	480	281	
+boss:powerbombguardian	10	308	102	
+boss:spiderguardian	0	231	171	
+boss:quadraxis	11	560	276	
+boss:darksamus2	85	921	221	

@@ -123,12 +123,19 @@ the 13 areas whose grapple points are on a layer a new game has on; the console'
 lock` locks each point, since in VR the hands and the head pick grapple points and on a desk they
 point anywhere.
 
+The boss fights are 15 `boss:<name>` steps (`tools/shader_tour_bosses.py`), each on a new game
+(the other steps leave bosses asleep). Each runs the fight from its start through every stage to
+the death and its cutscenes, the last Dark Samus's into the credits, through the console's
+`damage`, `fsm`, `send`, `parts` and the morph ball's bombs. They take about 50 minutes on the
+Quest 3 (2026-12-20); `--only boss` runs them alone. A step that fails is tried again by
+`--resume`.
+
 The record's cover is computed over the measures in the run's output folder (`uses.jsonl`):
 before a partial run (`--only`), copy the last full tour's `uses.jsonl` into the new folder, or the
 steps of the run take credit for pipelines other steps draw too.
 
-Sizes: GitHub refuses a pushed file over 100 MB and warns over 50 MB. The seed (78.1 MB,
-2026-12-19) is mostly zeros and compresses about a hundredfold (xz: 564 KiB), so near the limit
+Sizes: GitHub refuses a pushed file over 100 MB and warns over 50 MB. The seed (80.8 MB,
+2026-12-20) is mostly zeros and compresses about a hundredfold (xz: 581 KiB), so near the limit
 it can be committed compressed and unpacked by the build. The packs are release assets, up to
 2 GiB each, published xz-compressed: a pack's rows are zstd-compressed one by one, but the compiled
 binaries share much from one row to the next, which xz -9 finds across the whole file (2026-12-18:

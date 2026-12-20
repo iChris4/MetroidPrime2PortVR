@@ -1,7 +1,7 @@
 # Debug console
 
-`MP2_CONSOLE=<port>` opens a TCP console on that port (loopback only; `MP2_CONSOLE=1` takes the
-default 4780); `tools/drivers/console.py <port> <cmdfile>` drives
+`MP2_CONSOLE=<port>` opens a TCP console on that port (loopback only, Windows included; `MP2_CONSOLE=1`
+takes the default 4780); `tools/drivers/console.py <port> <cmdfile>` drives
 it (see `docs/RUNNING.md`). Each line is one command, `a; b; c` runs several in one game tick, and
 every command answers `=> ok` or `=> err: <why>`. `help` prints the list below, taken from the
 dispatch table `kCommands` in `platform/port_console.cpp`; `tests/port_console_docs.py` (ctest
@@ -108,6 +108,7 @@ hp, hp_max, visor, beam, freecam) for scripts.
 - `logfile <0|1>` — stdout and stderr also go to metroid_prime2_port.log (next launch)
 - `objs [filter]` — objects of the world: uid, editor id, class, area, position
 - `obj <id>` — one object (an id as `objs` prints it: u046e, or e<editor id>): health, fsm, messages, door beams
+- `parts <id>` — the collision actors an actor owns (a boss's parts: a root that passes hits through takes them there): uid, hp, position, `inactive`; `objs` prints them all with editor id 03ffffff, so the owner is what tells them apart. The shader tour's boss steps pick a part by its hp
 - `send <id> <msg> [from <id>] deliver a script message to an object (name or number), from a sender`
 - `fire <id> <state>` — the object sends that state's connections (name or number), as when it reaches the state itself, active or not: how `tools/quest_shader_tour.py` starts a cutscene
 - `cinespeed [n]` — cinematics play n times faster (1 to 32; 0, the default, is off); the shader tour's

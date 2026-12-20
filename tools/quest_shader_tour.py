@@ -36,6 +36,11 @@ campaign world (a new game, tools/world_areas.py's slots) and runs steps there:
                              each suit and with either hand
     map:<world>              the map screen (its own button, Z, in Echoes: the pause screen has no
                              map), the world's map revealed: its dark world, the universe, out
+    boss:<name>              a boss fight (tools/shader_tour_bosses.py): the area loaded again,
+                             the fight started as its script starts it, each stage with its
+                             attacks (`damage` to the stage's health, `fsm` for an attack the
+                             fight would not pick), the death and its cutscenes; the last Dark
+                             Samus's death plays the ending into the credits
     death:<world>            Samus dies
 
 It runs on the Quest because only a multiview device records the eye pipelines it draws with
@@ -94,6 +99,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shader_pack as sp  # noqa: E402  Quest: adb, launcher actions, safety
+import shader_tour_bosses as bosses  # noqa: E402
 import shader_tour_cutscenes as cutscenes  # noqa: E402
 import shader_tour_enemies as enemies  # noqa: E402
 import shader_tour_steps as steps  # noqa: E402
@@ -170,7 +176,7 @@ LAYER_RE = re.compile(r"^(\d+) (on|off) ?(.*)$")
 NOT_ENEMIES = {"CPlayer", "CCollisionActor"}
 KILLS_PER_AREA = 4  # new enemy kinds per area at least (as many as the disc's cover expects there)
 # Bosses waiting for their fight are left asleep: woken and killed, a boss runs its death script
-# out of its fight (shader_tour_enemies.BOSSES holds their types).
+# out of its fight (shader_tour_enemies.BOSSES holds their types). The boss steps fight them.
 NOT_WOKEN = {"CDarkSamus", "CDarkSamusBattleStage", "CSandBoss", "CSandworm", "CSwampBossStage1",
              "CSwampBossStage2", "CDigitalGuardian", "CDigitalGuardianHead", "CEmperorIngStage1",
              "CEmperorIngStage2Tentacle", "CEmperorIngStage3", "CIngBoostBallGuardian", "CIngSpaceJumpGuardian",
@@ -763,6 +769,21 @@ class Tour:
             time.sleep(1)
         return "no ride"
 
+    def boss(self, world, mrea, slot, fight):
+        """A boss fight (tools/shader_tour_bosses.py): the area loaded again (the fight starts from
+        its new-game state), the kit, then the fight's recipe. Returns what went otherwise than
+        planned, for the record."""
+        self.reload(world, mrea, slot)
+        self.quiet()
+        # The fight's own cutscenes play (its stages, its death), fast; no card, so a save
+        # station's cutscene skips its screen; the ammo a fight takes never runs out.
+        self.cmds(SETUP + ["heal", "cardserial 0", "infammo all 1", "skipcine 0", f"cinespeed {CINE_SPEED}"])
+        # A fight leaves its area changed (the death's layers, the boss's item), the world
+        # sometimes stopped (an escape's timer, the credits): the game starts again for the next
+        # step.
+        self.restart = True
+        return bosses.Fight(self, fight, world, mrea, slot).run()
+
     # --- the tour ---------------------------------------------------------------------------
 
     def export(self, name):
@@ -836,6 +857,14 @@ class Tour:
                                  "cine", start))
                 for ride in area["rides"]:
                     plan.append((f"ride:{mrea}:{ride['id']:08x}", world, name, slot, mrea, "ride", ride))
+            named = {name: (slot, mrea) for slot, mrea, name in areas}
+            for fight in bosses.FIGHTS:
+                if fight["world"] != world:
+                    continue
+                if fight["area"] not in named:
+                    raise SystemExit(f"boss:{fight['name']}: no area {fight['area']} in world {world}")
+                slot, mrea = named[fight["area"]]
+                plan.append((f"boss:{fight['name']}", world, fight["area"], slot, mrea, "boss", fight))
             slot, mrea, name = areas[-1]
             plan.append((f"death:{world}", world, name, slot, mrea, "death", None))
         self.planned = plan
@@ -885,19 +914,21 @@ class Tour:
         """One step, measured from its warp. Returns the record's detail for it."""
         st = self.steps
         self.enter(world, self.world_first[world])
-        if what not in ("cine", "ride") and not self.kit:
+        if what not in ("cine", "ride", "boss") and not self.kit:
             # A cutscene's world reload, or the cutscene itself, can leave the player without
             # the kit (after the Landing Site's cutscenes the dark visor was gone): give it again.
             self.cmds(SETUP)
             self.kit = True
         st.begin()
-        if what in ("cine", "ride"):
+        if what in ("cine", "ride", "boss"):
             self.kit = False
             self.after_cutscene = True
         if what == "cine":
             return self.cine(world, mrea, slot, start)
         if what == "ride":
             return self.ride(world, mrea, slot, start)
+        if what == "boss":
+            return self.boss(world, mrea, slot, start)
         try:
             self.warp(slot, timeout=AFTER_CUTSCENE if self.after_cutscene else 180)
         except RuntimeError:
@@ -1044,7 +1075,7 @@ def main():
     p.add_argument("--resume", action="store_true", help="go on with an earlier tour's done.txt")
     p.add_argument("--limit", type=int, help="only the first N steps to run")
     p.add_argument("--only", help="only steps of these kinds (visit,suits,lefthand,kills,shots,grapple,cine,ride,"
-                                  "beams,pause,map,death)")
+                                  "beams,pause,map,boss,death)")
     p.add_argument("--no-cutscenes", action="store_true", help="leave the cutscenes and portal rides out")
     p.add_argument("--rooms-of", help="only the areas where the record says steps of these kinds added "
                                       "pipelines (e.g. suits,lefthand,shots)")

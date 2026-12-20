@@ -75,6 +75,7 @@ extern bool gPortForceMultiplayer; // CStateManager.cpp, console `mpforce`
 #include "MetroidPrime/Player/CPlayerState.hpp"
 #include "MetroidPrime/CRezbitEffect.hpp"
 #include "MetroidPrime/CActor.hpp"
+#include "MetroidPrime/CCollisionActor.hpp"
 #include "MetroidPrime/CPhysicsActor.hpp"
 #include "MetroidPrime/Factories/CScannableObjectInfo.hpp"
 #include "Kyoto/Animation/CInt32POINode.hpp"
@@ -140,7 +141,17 @@ namespace aurora {
 void request_screenshot() noexcept;
 }
 
-#ifndef _WIN32
+#ifdef _WIN32
+// The last include on purpose: windows.h's macros then reach only this file's own code.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
 #include <cerrno>
 #include <fcntl.h>
 #include <poll.h>
@@ -167,10 +178,23 @@ bool sEnabled = false;
 std::mutex sLocalMutex;
 std::deque< std::string > sLocal;
 
-#ifndef _WIN32
+// The listener's sockets: Winsock's on Windows (a desk build drives the shader tour's steps through
+// it while they are worked out), POSIX elsewhere.
+#ifdef _WIN32
+using Socket = SOCKET;
+const Socket kNoSocket = INVALID_SOCKET;
+void CloseSocket(Socket s) { closesocket(s); }
+std::string SocketError() { return "socket error " + std::to_string(WSAGetLastError()); }
+#else
+using Socket = int;
+const Socket kNoSocket = -1;
+void CloseSocket(Socket s) { close(s); }
+std::string SocketError() { return std::strerror(errno); }
+#endif
+
 std::mutex sClientMutex;
 std::condition_variable sClientArrived;  // MP2_CONSOLE_WAIT: Start() waits on it
-int sClient = -1;
+Socket sClient = kNoSocket;
 unsigned sGeneration = 0;
 
 struct SQueued {
@@ -181,9 +205,6 @@ struct SQueued {
 std::mutex sQueueMutex;
 std::deque< SQueued > sQueue;
 
-
-#endif // !_WIN32
-
 // `at <update> <command>`: commands waiting for a game update (game thread only, no lock).
 struct SDeferred {
   unsigned update;
@@ -193,7 +214,29 @@ struct SDeferred {
 std::vector< SDeferred > sDeferred;
 unsigned sExecutingGeneration = 0;
 
-#ifndef _WIN32
+#ifdef _WIN32
+// Winsock has no MSG_DONTWAIT: the client's send timeout (SO_SNDTIMEO, kSendBudgetMs, set when it
+// connects) keeps a client that stops reading from stalling the game thread.
+void SendRaw(unsigned generation, const std::string& text) {
+  std::lock_guard< std::mutex > lock(sClientMutex);
+  if (sClient == kNoSocket || generation != sGeneration) {
+    return;
+  }
+  size_t done = 0;
+  while (done < text.size()) {
+    const int n = send(sClient, text.data() + done, static_cast< int >(text.size() - done), 0);
+    if (n > 0) {
+      done += static_cast< size_t >(n);
+      continue;
+    }
+    if (n < 0 && WSAGetLastError() == WSAETIMEDOUT) {
+      std::fprintf(stderr, "[console] client is not reading; disconnecting it\n");
+      shutdown(sClient, SD_BOTH);
+    }
+    return;
+  }
+}
+#else
 // macOS has no MSG_NOSIGNAL; SO_NOSIGPIPE is set on the client socket instead.
 #ifdef MSG_NOSIGNAL
 constexpr int kSendFlags = MSG_NOSIGNAL;
@@ -235,6 +278,7 @@ void SendRaw(unsigned generation, const std::string& text) {
     return;
   }
 }
+#endif
 
 // "GET / HTTP/1.1": a web page can POST to a loopback port, and its request line would otherwise run
 // as a command. No console client speaks HTTP.
@@ -252,27 +296,36 @@ bool LooksLikeHttp(const std::string& line) {
   return version != std::string::npos && version > method;
 }
 
-void ListenThread(int listener) {
+void ListenThread(Socket listener) {
   std::string buffer;
   for (;;) {
-    const int client = accept(listener, nullptr, nullptr);
+    const Socket client = accept(listener, nullptr, nullptr);
 #ifdef SO_NOSIGPIPE
     if (client >= 0) {
       const int on = 1;
       setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
     }
 #endif
-    if (client < 0) {
+    if (client == kNoSocket) {
+#ifdef _WIN32
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+#else
       if (errno != EINTR) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
       }
+#endif
       continue;
     }
+#ifdef _WIN32
+    const DWORD sendTimeout = kSendBudgetMs;
+    setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast< const char* >(&sendTimeout),
+               sizeof(sendTimeout));
+#endif
     unsigned generation;
     {
       std::lock_guard< std::mutex > lock(sClientMutex);
-      if (sClient >= 0) {
-        close(sClient);
+      if (sClient != kNoSocket) {
+        CloseSocket(sClient);
       }
       sClient = client;
       generation = ++sGeneration;
@@ -284,7 +337,7 @@ void ListenThread(int listener) {
     bool refused = false;
     char chunk[512];
     for (;;) {
-      const ssize_t n = recv(client, chunk, sizeof(chunk), 0);
+      const auto n = recv(client, chunk, static_cast< int >(sizeof(chunk)), 0);
       if (n <= 0) {
         break;
       }
@@ -325,14 +378,13 @@ void ListenThread(int listener) {
     {
       std::lock_guard< std::mutex > lock(sClientMutex);
       if (sClient == client) {
-        close(sClient);
-        sClient = -1;
+        CloseSocket(sClient);
+        sClient = kNoSocket;
       }
     }
     std::fprintf(stderr, "[console] client disconnected\n");
   }
 }
-#endif
 
 // ---- commands ---------------------------------------------------------------------------------
 //
@@ -3132,6 +3184,41 @@ void CmdObjs(CStateManager& mgr, const Args& args, std::string& out) {
   }
   char line[64];
   std::snprintf(line, sizeof(line), "%d objects\n", count);
+  out += line;
+}
+
+// `parts <id>`: the collision actors an actor owns. A boss whose root passes hits through takes
+// them on these (heart, tentacle boxes, body spheres), and they all print editor id 03ffffff in
+// `objs`, so the owner is the only thing that tells them apart from another boss's. The shader
+// tour's boss steps pick one by its hp.
+void CmdParts(CStateManager& mgr, const Args& args, std::string& out) {
+  if (args.size() != 2) {
+    Usage();
+    return;
+  }
+  const CEntity* owner = ResolveObject(mgr, args[1]);
+  if (owner == nullptr) {
+    return;
+  }
+  const CObjectList& list = mgr.GetObjectListById(kOL_All);
+  int count = 0;
+  for (int i = list.GetFirstObjectIndex(); i != -1; i = list.GetNextObjectIndex(i)) {
+    const CCollisionActor* part = TCastToConstPtr< CCollisionActor >(list[i]);
+    if (part == nullptr || part->GetOwnerId() != owner->GetUniqueId()) {
+      continue;
+    }
+    const CHealthInfo* health = part->GetHealthInfo();
+    const CVector3f p = part->GetTranslation();
+    char line[160];
+    std::snprintf(line, sizeof(line), "u%04x hp %.0f/%.0f (%.1f, %.1f, %.1f)%s\n",
+                  part->GetUniqueId().value, health != nullptr ? health->GetHP() : 0.f,
+                  health != nullptr ? health->GetInitialHP() : 0.f, p.GetX(), p.GetY(), p.GetZ(),
+                  part->GetActive() ? "" : "  inactive");
+    out += line;
+    ++count;
+  }
+  char line[64];
+  std::snprintf(line, sizeof(line), "%d parts\n", count);
   out += line;
 }
 
@@ -6186,6 +6273,8 @@ const CommandSpec kCommands[] = {
       "logfile <0|1>               stdout and stderr also go to metroid_prime2_port.log (next launch)\n"},
     {"objs", CmdObjs,
       "objs [filter]               objects of the world: uid, editor id, class, area, position\n"},
+    {"parts", CmdParts,
+      "parts <id>                  the collision actors an actor owns (a boss's parts): uid, hp, position\n"},
     {"obj", CmdObj,
       "obj <id>                    one object (an id as `objs` prints it: u046e, or e<editor id>): health, fsm, messages, door beams\n"},
     {"send", CmdSend,
@@ -6389,9 +6478,12 @@ void Start() {
     return;
   }
 #ifdef _WIN32
-  std::fprintf(stderr, "[console] MP2_CONSOLE is not supported on Windows\n");
-  return;
-#else
+  WSADATA winsock{};
+  if (WSAStartup(MAKEWORD(2, 2), &winsock) != 0) {
+    std::fprintf(stderr, "[console] WSAStartup failed\n");
+    return;
+  }
+#endif
   int port = kDefaultPort;
   if (std::strcmp(value, "1") != 0) {
     const int parsed = std::atoi(value);
@@ -6401,13 +6493,16 @@ void Start() {
     }
     port = parsed;
   }
-  const int listener = socket(AF_INET, SOCK_STREAM, 0);
-  if (listener < 0) {
-    std::fprintf(stderr, "[console] no socket: %s\n", std::strerror(errno));
+  const Socket listener = socket(AF_INET, SOCK_STREAM, 0);
+  if (listener == kNoSocket) {
+    std::fprintf(stderr, "[console] no socket: %s\n", SocketError().c_str());
     return;
   }
+#ifndef _WIN32
+  // Not on Windows: there SO_REUSEADDR would let a second game take a port this one listens on.
   int yes = 1;
   setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+#endif
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -6415,8 +6510,8 @@ void Start() {
   if (bind(listener, reinterpret_cast< sockaddr* >(&addr), sizeof(addr)) != 0 ||
       listen(listener, 1) != 0) {
     std::fprintf(stderr, "[console] cannot listen on 127.0.0.1:%d: %s\n", port,
-                 std::strerror(errno));
-    close(listener);
+                 SocketError().c_str());
+    CloseSocket(listener);
     return;
   }
   sEnabled = true;
@@ -6430,12 +6525,11 @@ void Start() {
       wait != nullptr && wait[0] != '\0' && std::strcmp(wait, "0") != 0) {
     const int secs = std::strcmp(wait, "1") == 0 ? 600 : std::max(1, std::atoi(wait));
     std::unique_lock< std::mutex > lock(sClientMutex);
-    if (!sClientArrived.wait_for(lock, std::chrono::seconds(secs), [] { return sClient >= 0; })) {
+    if (!sClientArrived.wait_for(lock, std::chrono::seconds(secs), [] { return sClient != kNoSocket; })) {
       std::fprintf(stderr, "[console] no client after %d s (MP2_CONSOLE_WAIT), booting anyway\n",
                    secs);
     }
   }
-#endif
 }
 
 bool Enabled() { return sEnabled; }
@@ -6466,7 +6560,6 @@ void RunLocal(CStateManager& mgr) {
 
 void RunCommands(CStateManager& mgr) {
   RunLocal(mgr);
-#ifndef _WIN32
   if (!sEnabled) {
     return;
   }
@@ -6509,9 +6602,6 @@ void RunCommands(CStateManager& mgr) {
       start = sep + 1;
     }
   }
-#else
-  (void)mgr;
-#endif
 }
 
 } // namespace

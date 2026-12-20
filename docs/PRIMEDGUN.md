@@ -1,5 +1,176 @@
 # PrimedGun Echoes: engineering notes
 
+## Boss steps in the shader tour (2026-12-20)
+
+The tour's kills leave bosses asleep (`NOT_WOKEN`), and 287 of the 316 misses in the player's run
+with the 18808-row list came from the rooftop Dark Samus fight. The tour now has a `boss:<name>`
+step for each of the 15 boss fights, each just before its world's `death:` step (`--only boss`,
+`--plan`). A boss step loads the boss's area again, gives the kit (`heal`, `cardserial 0`,
+`infammo all 1`, cutscenes at the tour's speed) and starts the fight the way its script does.
+Then it follows the boss's recipe in `tools/shader_tour_bosses.py` (`FIGHTS`):
+
+- it waits for each stage and lets it run, with the boss faced and shot at;
+- it forces the attacks a stage would not pick by itself;
+- it hits the boss down to the next stage through the boss's own damage handling (a player
+  shot's `damage`, on the part that takes it);
+- it follows the death's script and cutscene until nothing new is drawn.
+
+The game is restarted after each boss step, so the next step loads clean. The recipes use
+editor ids (`e<id>`), or `e<id>/<max hp>` for one of a boss's parts. The new console command
+`parts <id>` lists those parts.
+
+What each fight needed, beyond its health stages:
+
+- **Boost Guardian**: past a share of its health it turns into the puddle that boosts at the
+  player. Only bombs laid on the puddle between two boosts bring the body back: 90 damage, of
+  which a shrinking share (0.5, 0.3, 0.2) makes it boost again first. The recipe uses
+  `damage <puddle> 10 0 bomb`; console bombs count as bomb touches. Hits must go to the active
+  form's parts: an inactive body part keeps the damage and passes it all on at its next hit
+  (943 -> 228 in one run). The step fires no shots, which would turn it back into the puddle.
+  A lethal hit in a moment its animation marks as safe leaves it at 1 hp, so the last hit is
+  tried again.
+- **Quadraxis**: the body's internal messages 1/3/5/7 (what the echo-visor locks send in play)
+  take the knees' armour off, then a hit breaks each knee. The second stage has three rounds:
+  - the antenna is opened (`send Open`; a hit before that does not stun the head);
+  - the echo targets take damage only while out, just after the stun, and one breaks per round;
+  - with the third target gone the body is deleted.
+
+  In the third stage a bomb slot holds a morph ball, and takes a bomb, only on the retreat ride.
+  The ride comes from the Stage3Logic FSM (asset 0x3d31822b): ShouldRetreat, then SetImmuneToDamage,
+  SelectRetreatPlatform, SetStunnedPosition, StunnedReaction, SeekMotionPath,
+  EnableDynamicCollision, and then FollowRetreatPath, the ride. The recipe runs those codes and
+  forces SeekMotionPath (`fsm StunnedReaction` would land in Stage2Logic, which has the same
+  name). It then holds the ball on a slot (`tp` onto it a few times) and bombs it, twice.
+  Forcing `Idle` instead, as the first recipe did, broke the slots in one run of three. With
+  the ride, three full runs of four broke both slots in 2 to 3 s each, as did every probe
+  from a save state. In the fourth, no try broke a slot, on any of the four rides; that run
+  logged no reason. `slot` now presses for the ball again until the player is in it, and says
+  where the ball was when a slot holds.
+- **Emperor Ing**:
+  - Stage 1: its heart's collider belongs to the heart actor `e000b0015` (700 hp), and that
+    actor's health becomes the boss's.
+  - Stage 2: the floor tentacles' parts read `hp 30/0`. They take only a power bomb, and only
+    while up in Attack for about half a second (`fsm Attack`, then 1 s). Killing all 11 starts
+    stage 3.
+  - Stage 3: the heart takes one beam colour at a time, its own 100 hp first, then the boss's
+    1000. The `lower` weapon `any` goes through the beams and the missile, moving on when a hit
+    does not take.
+- **Spider Guardian**: a bomb stun (its stun health takes only resisted hits), then the relays
+  (InternalMessage4) and the phase's coil trigger plus a 100 hit, six times. The room's first
+  trigger swaps its layers, so the area is loaded again.
+- **Amorbis**: three rounds played as the fight plays them (`react`). Forced states skip the
+  round count: stampede armour hits, then the head armour, then the ball stood in front of the
+  sucking head with bombs in its mouth.
+- **Dark Samus 3** (Sky Temple Gateway): stage 2 is the phazon enrage, which only phazon hurts,
+  so `kill` ends it. Her death plays the ending's real-time areas (42, 47, 50, 53, 56) into the
+  credits, which silence the console. The step ends there.
+- **Alpha Splinter**: the step's shots kill the possessed Alpha before the last `lower`, so its
+  death plays inside the fight; the step's death part then sees no cutscene.
+
+Left out: the Dark Samus of 0j_cliff_hall_loop (she leaves for the rooftop, with no death of her
+own), the Caretaker drones (no boss type; the kills draw them), and Emperor Ing's escape (its
+timer kills even in god mode).
+
+PC desk runs, flat, one step per game, each in its own user and cache folders. "Drawn" is the
+pipelines the step used.
+
+| step | time | drawn | stages | death |
+|---|---|---|---|---|
+| darksamus3 | 177 s | 314 | both | ending areas into the credits |
+| alphasplinter | 123 s | 122 | dark Splinters, Alpha, possessed | inside the fight |
+| emperoring | 368 s | 186 | all three | cutscene, 30 s |
+| bombguardian | 127 s | 125 | 120/80/40 hp | 24 s, no cutscene (it has none) |
+| jumpguardian | 142 s | 167 | 550/275/100 hp | cutscene, 27 s |
+| amorbis | 247 s | 211 | three rounds | cutscene, 25 s |
+| darksamus1 | 154 s | 355 | 50 %, 10 % | cutscene, 31 s |
+| alphablogg | 118 s | 122 | all | cutscene, 15 s |
+| grappleguardian | 111 s | 132 | all | death played |
+| boostguardian | 309 s | 200 | three puddle breaks | cutscene, 23 s, and the Boost Ball's, 21 s |
+| chykka | 282 s | 245 | larva, adult (dark and light) | cutscene, 16 s |
+| powerbombguardian | 123 s | 157 | four slots | cutscene, 19 s |
+| spiderguardian | 179 s | 107 | six phases | cutscene, 19 s |
+| quadraxis | 281 s | 277 | knees, three rounds, both slots | cutscene, 20 s |
+| darksamus2 | 206 s | 350 | 80/60/40/20/10 % | cutscene, 27 s |
+
+The 15 steps take about 50 minutes on the desk, plus a game start each.
+
+Against the 19289-row list: every PC run's cache has 77 to 80 rows outside the list (74 to 77
+mono, 3 of type 0), a desktop baseline with no boss in it. Counted from 80, the boss runs add 3
+to 36 more, all mono:
+- the three Agon fights: +36;
+- the Torvus five: +21;
+- Temple Grounds' three: +20;
+- one Quadraxis run: +14;
+- the rooftop: +9;
+- the Boost Guardian and the latest Emperor Ing: +3 each.
+
+The Quest's multiview rows are what the steps are for; they come from the headset run.
+
+**On the Quest 3** (2026-12-20, `--all --only boss`, the output folder seeded with the 12-18 and
+12-19 tours' `uses.jsonl`), all 15 steps passed on the first run, in 50 minutes. "New" is the
+step's share of the record's greedy cover (`tools/shader_tour_yield.tsv`).
+
+| step | time | drawn | new |
+|---|---|---|---|
+| darksamus3 | 176 s | 637 | 33 |
+| alphasplinter | 127 s | 255 | 2 |
+| emperoring | 371 s | 376 | 7 |
+| bombguardian | 139 s | 257 | 2 |
+| jumpguardian | 146 s | 335 | 0 |
+| amorbis | 256 s | 418 | 12 |
+| darksamus1 | 136 s | 724 | 241 |
+| alphablogg | 117 s | 247 | 0 |
+| grappleguardian | 109 s | 290 | 0 |
+| boostguardian | 306 s | 405 | 4 |
+| chykka | 289 s | 480 | 26 |
+| powerbombguardian | 110 s | 308 | 10 |
+| spiderguardian | 179 s | 231 | 0 |
+| quadraxis | 285 s | 560 | 11 |
+| darksamus2 | 229 s | 921 | 85 |
+
+- The rooftop's rows mostly go to the first Dark Samus, who comes earlier in the tour and fights
+  the same way. The four steps with 0 draw nothing a cheaper step does not, so a tour without
+  `--all` skips them.
+- Through adb, as on the desk, Amorbis ran its three rounds, and Quadraxis broke each bomb slot
+  on the first try.
+- The record: 195 of 1735 steps add pipelines, 79 of 379 minutes (before: 190 of 1720, 43 of
+  332).
+- The export merged: 19289 -> 19466 rows (+177, 58 of them EyeClipImmediate twins);
+  `primedgun_seed.py check` is clean.
+
+The player's 12-19 boss run added 390 rows to the 18808-row list; the steps drew 246 of them
+(63 %): darksamus2 219 and darksamus1 186 (the two share most), darksamus3 5, alphasplinter 1.
+Of the 144 they missed, 109 are mono, 34 MultiviewClip and 1 MultiviewFull. 16 are TEV programs
+the steps never drew (15 of them one stage). The other 128 share their TEV program with a row the
+steps drew or the list holds, and differ in other state:
+
+- 58 differ only in ALPHA0's material source (byte 2452: vertex alpha in the player's run, the
+  register in the tour's). 42 of them read no rasterised alpha in any stage (no GX_CC_RASA, no
+  GX_CA_RASA), so that byte splits the keys of one shader. `pipeline_unused_inputs` resets a
+  colour channel no stage reads, but channel 0 counts as read when only its colour is. Resetting
+  the alpha half on its own would let those rows share the tour's pipelines. It changes cache
+  keys, so it is not done here.
+- 39 differ only in alpha writes (alphaUpdate, byte 2786). The rest differ in blend, dstAlpha or
+  depth state.
+
+**The console on Windows.** The console listener now uses Winsock on Windows (`MP2_CONSOLE` on a
+desk build), which is how these recipes were worked out. A client that stops reading is cut off
+by its send timeout, since Winsock has no `MSG_DONTWAIT`. `SO_REUSEADDR` is left off there: on
+Windows it would let a second game take the port this one listens on.
+
+**A hang seen once, in a Quadraxis probe.** The probe sent `send Open` and hit the beacon a second
+time with splitters out. The game thread then looped in the ground movement of an actor's move:
+- `CGroundMovement.cpp:304` (MoveGroundCollider);
+- called from `CGameCollision.cpp:964`, `CStateManager.cpp:4082` (actor Move),
+  `CStateManager.cpp:4741` and `CMFGame.cpp:632`;
+- inner frames: `CGameCollision.cpp:318/483/529`, `CMetroidAreaCollider.cpp:291/125/147`,
+  `CAreaOctTree.cpp:15` and `CollisionUtil.cpp:1129`.
+
+Before it, the log has 18 lines of `[door] 0031 took a hit (damage 20.0)`, then `MP stall: frame
+24059 took 344 ms`, then the watchdog's `no frame for 60.1 s (frame 24062); main thread in 'game
+update'`. Most likely a splitter (a ground mover) ran away in its move. The tour's rounds break
+the splitters, and no tour run hit it.
+
 ## Compile Shaders in the launchers; one Vulkan pipeline cache on desktops (2026-12-19, late)
 
 The player's run with the 18808-row list fought Dark Samus on Sanctuary Fortress's rooftop: 316
