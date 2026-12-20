@@ -1,3 +1,36 @@
+## Compile Shaders runs behind the Quest launcher (2026-12-20)
+
+The player pressed Compile Shaders and saw the game's ImGui progress bar in a panel over the launcher,
+which it hid until the compile ended. They asked for the progress in the launcher. Now, in both
+games:
+
+- `CompileShadersActivity` opens over the launcher in its task, see-through
+  (`Theme.PrimedGun.Compile`), takes no touch and no focus, and draws nothing: its SDL surface is one
+  pixel, kept because SDL starts the game only once a surface exists. The compile needs the graphics
+  device, not a picture.
+- The game no longer draws its bar (`DrawShaderCompileProgress` is gone from `port_overlay.cpp`). On
+  Android `RunShaderCompileOnly` writes its count to `shader-compile-progress.txt` in the user folder
+  ("<built> <total>", written to a `.part` file and renamed, removed at the end) beside the result
+  file it already left.
+- The launcher, paused but in sight, reads that file every 250 ms while it is started. The Setup
+  tab's status line under Stop says "Compiling shaders: <built> / <total>" and a bar under it shows
+  the share. Stop still ends the compile; Play and the settings still wait for it. The Shaders row's
+  line says the same, lower down.
+
+Checked on the Quest 3 by pressing the button with `adb shell input tap` (found with
+`uiautomator dump`): Prime 1 with its shaders already built read 226 / 4721 at the first screenshot
+and 2024 / 4721 three seconds later, the bar under it filling (4721 pipelines in 9.5 s). Echoes, its
+first compile since its native code changed (8902 Dawn hits, 8427 misses), read 216 / 4702 and ended
+after 92.7 s with the result dialog over the launcher. The count file was gone at the end of both;
+no FATAL in either log. The PC launcher is unchanged (it reads the game's stdout).
+
+A start from `--es primedgun_shader_cache compile` starts the compile from the launcher's onCreate,
+before the launcher ever draws: the shell then shows the task's old snapshot (the last run's panel)
+until the compile ends. Only the scripted path does that; the button is pressed on a launcher already
+drawn.
+
+Unverified in the headset by the player.
+
 # PrimedGun Echoes: engineering notes
 
 ## The Quest launcher no longer downloads shader packs (2026-12-20)
