@@ -1,3 +1,26 @@
+## The elevator ride follows the cinematic-screen setting in the headset (2026-12-21)
+
+Reported by the player after the portal fix: an elevator's ride between worlds still played in 2D
+on the virtual screen with Cinematic cutscene on the VR screen off (Metroid Prime too). The same
+cause: the world change quits the game flow and `CMFGameLoader` draws `CWorldTransManager`'s ride
+while the next world loads, so no world is drawn and `PublishGameMode` took those frames for the
+front end.
+
+`CWorldTransManager::PortVrWorldTeleport` says that a world teleporter's ride is under way: an
+elevator's (`kTT_Enabled`, also under Elevator ride > Skip, which ends it with the load) or a
+portal's between worlds (`kTT_Portal`). It holds until the new world's game flow ends the
+transition on its first tick. While it does, `PublishGameMode` reports a frame that would be the
+front end as a cinematic, so the cinematic-screen setting decides where the ride plays; the new
+world's first frame (the world drawn after a frame that did not) keeps that mode, as do 8 frames at
+most should the world take longer. Not in the front end's own game ('FRND'). Text transitions stay
+on the virtual screen.
+
+The `MP2_DEBUG_TRANS=1` mode line now also says whether the last frame drew the world and whether
+a ride runs. On the PC desk game, Temple Grounds slot 9's teleporter to the Great Temple (`send
+e0009001b SetToZero`) with the ride, and the Great Temple's back (`e0006002c`) with Skip: 2 (in
+game), 4 (cinematic) through the ride or the skipped ride's load, then 2, and no 1 (front end).
+`ctest -L port` 79/79. The player confirmed it in the headset.
+
 ## The portal ride between Aether and Dark Aether in the VR menu and the launchers (2026-12-21)
 
 Asked by the player: the ride through a light/dark world portal (`CPortalTransition`, about 10 s,

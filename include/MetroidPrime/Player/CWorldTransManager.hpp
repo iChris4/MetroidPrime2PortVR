@@ -60,6 +60,11 @@ public:
   // Port: ends the first boot's intro text as if already seen: no further pages, the current one
   // typed out, so it fades once the load is done (PortOverlay::SkipCinematics).
   void PortSkipIntroText();
+  // PortVr: a world teleporter's ride is under way: an elevator's (kTT_Enabled, also under
+  // Elevator ride > Skip, which ends it with the load) or a portal's between worlds (kTT_Portal).
+  // CMFGameLoader draws it while the next world loads, and no world is drawn, so the headset would
+  // take it for the front end (vr_host_echoes.cpp PublishGameMode).
+  bool PortVrWorldTeleport() const { return mTransType == kTT_Enabled || mTransType == kTT_Portal; }
 #endif
   ETransType GetTransType() const { return mTransType; }
 

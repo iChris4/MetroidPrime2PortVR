@@ -15,6 +15,7 @@
 #include "MetroidPrime/CMemoryCard.hpp"
 #include "MetroidPrime/CStateManager.hpp"
 #include "MetroidPrime/Player/CGameState.hpp"
+#include "MetroidPrime/Player/CWorldTransManager.hpp"
 
 #include "debug_ui/debug_ui_internal.h"
 #include "port_boss_fight.h"
@@ -100,6 +101,24 @@ void PublishGameMode(bool lastFrameDrewWorld, uint64_t framesDrawn) noexcept {
       break;
     }
   }
+  // As the Metroid Prime VR port's main.cpp: an elevator's world change (or a portal's between
+  // worlds) draws no world either: CMFGameLoader draws the ride while the next world loads. Its
+  // frames are a cinematic, as the scenes on either side. The new world's first frame ends the
+  // transition and draws the world after a frame that did not: it keeps the ride's mode, as do a
+  // few frames at most should the world take longer to come. Not in the front end's own game.
+  static int sRideHoldFrames = 0;
+  const bool ride = gpGameState != nullptr &&
+                    gpGameState->GetGameMode().GetGameModeType() != 'FRND' &&
+                    !gpGameState->WorldTransitionManager().IsNull() &&
+                    gpGameState->WorldTransitionManager()->PortVrWorldTeleport();
+  if (ride || (sRideHoldFrames > 0 && !lastFrameDrewWorld)) {
+    sRideHoldFrames = ride ? 8 : sRideHoldFrames - 1;
+    if (mode == PortVr::VRGameMode::FrontEnd) {
+      mode = PortVr::VRGameMode::Cinematic;
+    }
+  } else {
+    sRideHoldFrames = 0;
+  }
   // As the Metroid Prime VR port's main.cpp: a message box or the save prompt reports itself
   // whether or not the world was drawn (on the virtual screen the world stops after the pause
   // blur's first copy). Its mode is kept for the frame it closes on, which draws the world again
@@ -129,8 +148,9 @@ void PublishGameMode(bool lastFrameDrewWorld, uint64_t framesDrawn) noexcept {
   static int sLoggedMode = -1;
   if (sLogMode && static_cast< int >(mode) != sLoggedMode) {
     sLoggedMode = static_cast< int >(mode);
-    std::fprintf(stderr, "[trans] vr game mode %d (frame %llu)\n", sLoggedMode,
-                 static_cast< unsigned long long >(framesDrawn));
+    std::fprintf(stderr, "[trans] vr game mode %d (frame %llu, world drawn %d, ride %d)\n",
+                 sLoggedMode, static_cast< unsigned long long >(framesDrawn),
+                 lastFrameDrewWorld ? 1 : 0, ride ? 1 : 0);
   }
   PortVr::PrimeVRPolicyPublishGameMode(mode, framesDrawn);
 }
