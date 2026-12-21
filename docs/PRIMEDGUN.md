@@ -1,3 +1,16 @@
+## The player's 12-21 run with the eye-pass skip; list 19572 rows (2026-12-21)
+
+The player played Temple Grounds, Sanctuary Fortress and Torvus Bog. Start: 4734 pipelines ready 12.2 s
+after startup, 0 Dawn misses, the same 4 Dawn rows pruned. In play: 11 new pipelines, 0 waits, 51
+skipped draws, no frame over 250 ms. Each differs from a list row in one to six bytes, the same kinds
+as Prime 1's: alphaUpdate on with dstAlpha 255, depthUpdate, a blend factor, TEV stage bytes, or a shader flag.
+
+List: the 19545-row list and the player's export (`build/usertest1221-export`), 19572 rows (18 new, 9
+EyeClipImmediate twins); all 11 are in it; `check` clean.
+
+Quest 3, the new APK, data kept: Compile Shaders 4745 pipelines (4734 before) in 10.3 s, 0 failed. `ctest -L port`
+76/76.
+
 ## VR eye passes skip a pipeline still building (2026-12-20)
 
 A pipeline the startup compile did not have made the draw thread wait for its compile in a multiview
