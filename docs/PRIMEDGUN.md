@@ -1,3 +1,24 @@
+## VR eye passes skip a pipeline still building (2026-12-20)
+
+A pipeline the startup compile did not have made the draw thread wait for its compile in a multiview
+eye pass: the 60 to 140 ms hitches of the players' runs. Mono and per-eye passes already skipped such
+a draw. The wait came from Prime 1's 10-19 crash hunt, whose root cause was a multiview pass with no
+draw at all (Adreno 740 "CP opcode error"), which `stereo_multiview_pass_draws` (encoding.cpp) replays
+per eye. Now an eye pipeline still building skips its draw (`command_processor.cpp`;
+`AURORA_MULTIVIEW_WAIT=1` waits as before), and a multiview frame's pass replayed per eye draws none
+of its GX draws with an eye pipeline (a multiview pipeline that became ready after the check must not
+be bound in a one-view pass). Quest launches over adb take `MP2_PIPELINE_LAZY`, `MP2_CACHE_PATH` and
+`AURORA_MULTIVIEW_WAIT` as string extras.
+
+Quest 3 stress (as Prime 1's: scratch profile, lazy pipelines, empty scratch cache, multiview): 52 warps
+through Temple Grounds, Agon Wastes, Torvus Bog and Sanctuary Fortress in 16 minutes: 0 "CP opcode
+error", 0 device lost, 0 restarts, 0 waits, 4724 skipped draws. Prime 1's A/B with the old wait: 145
+waits, 12.7 s, in 30 warps. `ctest -L port` 76/76.
+
+The player's run on 2026-12-21 (Temple Grounds, Sanctuary Fortress, Torvus Bog): 0 waits, 51 skipped
+draws, no frame over 250 ms (the 12-20 run had 9 waits and frames of 269 and 520 ms), no GPU error,
+clean exit; nothing looked wrong in the headset.
+
 ## The player's 12-20 evening run; list 19545 rows (2026-12-20)
 
 The player ran Compile Shaders (15 s) and played 13 minutes, moving with the debug teleport. Start: 4718

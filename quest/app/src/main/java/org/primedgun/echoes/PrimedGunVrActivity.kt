@@ -262,7 +262,10 @@ open class PrimedGunVrActivity : SDLActivity() {
                 "MP2_FOVEATION", "MP2_FDM_DEVICE", "MP2_DEBUG_VRGUN", "MP2_RESUME_ANSWER", "AURORA_SCREENSHOT_EYES",
                 // The console for the shader tour (tools/quest_shader_tour.py, over adb forward) and
                 // the shader hold's one-run switch.
-                "MP2_CONSOLE", "MP2_SHADER_HOLD")
+                "MP2_CONSOLE", "MP2_SHADER_HOLD",
+                // Pipeline stress runs: build on first use, from a scratch cache folder, and the
+                // eye passes' old wait for a building pipeline (aurora command_processor.cpp).
+                "MP2_PIPELINE_LAZY", "MP2_CACHE_PATH", "AURORA_MULTIVIEW_WAIT")
         private const val EXTRA_TEST_PROFILE = "primedgun_test_profile"
         private val TEST_PROFILE_NAME = Regex("[A-Za-z0-9]{1,32}")
     }
