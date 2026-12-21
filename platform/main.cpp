@@ -85,6 +85,7 @@ extern void* gPortGameHeapHi;
 #include "compiled_modules.h"
 #include "input/port_input_devices.h"
 #include "port_settings.h"
+#include "port_shaders_ready.h"
 #include "port_build_info.h"
 #include "port_console.h"
 #include "port_debug.h"
@@ -1697,6 +1698,11 @@ int main(int argc, char** argv) {
     aurora_shutdown();
     PortLogDrain();
     return result;
+  }
+  // PrimedGun: once this start's own compile of the list is done, the launchers count the shaders
+  // as compiled (port_shaders_ready.h; PortShaderToast::Draw ticks it).
+  if (touchUser != nullptr && touchUser[0] != '\0') {
+    PortShadersReady::SetMarkerPath(std::string(touchUser) + "/" + PortShadersReady::kFileName);
   }
 
   if (optionsOnly) {

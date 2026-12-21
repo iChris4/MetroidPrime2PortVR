@@ -1,3 +1,33 @@
+## The launchers compile the shaders by themselves (2026-12-21)
+
+Asked by the player: a new install waited on the first logo (wait_for_shaders) unless Compile Shaders
+was tapped first. Now both launchers start Compile Shaders by themselves when they open with a
+playable game selected and the record of the last compile does not match this install and these
+settings (the record they kept already: on the Quest the APK's lastUpdateTime, MSAA, multiview,
+foveation, per-pixel lighting and original experience; on PC `shaders/compiled` in
+primedgun_launcher.ini). Play waits for it as for a tapped Compile Shaders; Stop (Quest) or Cancel
+(PC) ends it until the launcher is opened again. One that ends well says nothing (the PC dialog
+closes itself; the Quest line beside the button says the shaders are compiled); a failure gets its
+message. When: on the Quest when the panel resumes, when a disc copy or a transfer ends, and when the
+game process is seen gone; on PC once the window shows and no other dialog is open, and when a disc
+is picked. Never over a running game, a copy or a transfer, nor for an image the game's check refuses.
+
+A played start counts as a compile: `platform/include/port_shaders_ready.h` (the same file as Prime
+1's) writes `shaders-ready.txt` in the user folder the first time the startup pipeline queue, seen
+non-empty, drains (ticked from `PortShaderToast::Draw`). The launchers read it when the game ends and
+at their own start, record the shaders as compiled, and delete it; Play and Compile Shaders delete an
+old one first. Test `port_shaders_ready_tests`.
+
+PC, flat, new scratch user and cache folders (MP2_USER_PATH, MP2_CACHE_PATH): a marker at the
+launcher's start recorded and deleted, no compile; a selected disc and no record start the compile
+1 s after the launcher, recorded after 19 s (2403 pipelines); the game alone writes the marker 18 s
+after its start. Quest 3, the player's data, the new APK installed (and installed again to make the
+record stale): a marker at the launcher's start recorded, no compile; then the compile started by
+itself (4745 pipelines in 9.6 s), the launcher stayed, no message; reopened, no compile; a game start
+on a scratch profile with its own empty cache wrote the marker 138 s after its start ("ready 4689").
+The player's settings and logs were unchanged. `ctest -L port` 77/77. Unverified in the headset by
+the player.
+
 ## The player's 12-21 run with the eye-pass skip; list 19572 rows (2026-12-21)
 
 The player played Temple Grounds, Sanctuary Fortress and Torvus Bog. Start: 4734 pipelines ready 12.2 s

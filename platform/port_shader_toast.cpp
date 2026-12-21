@@ -5,6 +5,7 @@
 #include "port_log.h"
 #include "port_overlay.h"
 #include "port_shader_hold.h"
+#include "port_shaders_ready.h"
 
 #include <aurora/gfx.h>
 
@@ -93,6 +94,10 @@ bool LoadingCached() {
 
 void Draw() {
   const AuroraStats* stats = aurora_get_stats();
+  // PrimedGun: the startup compile's end, for the launchers (port_shaders_ready.h).
+  if (stats != nullptr) {
+    PortShadersReady::Tick(stats->queuedPipelines, stats->createdPipelines);
+  }
   if (stats != nullptr && stats->queuedPipelines == 0) {
     sStartupDone = true;
     delete sText;

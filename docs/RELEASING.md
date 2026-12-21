@@ -141,8 +141,11 @@ it can be committed compressed and unpacked by the build.
 A seed is a list; every device still compiles it. On a Quest 3 the game's first start after an
 install or an update compiles it in about 100 s (the boot holds on a "Compiling shaders" count,
 skippable with A; a start from cached binaries shows "Loading shaders" instead and does not hold).
-Compile Shaders in the launcher does the same before play, in a 2D panel (about two and a half
-minutes). Nothing else is published for shaders.
+Compile Shaders in the launcher does the same before play, behind the launcher's panel with its
+count under Stop (about two and a half minutes). The launcher starts it by itself when it opens with
+a playable game selected and nothing is compiled for this install and these settings (an install,
+an update, a change of MSAA, multiview, foveation or per-pixel lighting), and the PC launcher does
+the same. Nothing else is published for shaders.
 
 The Quest launcher downloaded a precompiled pack (the compiled `dawn_cache.db`) from
 `iChris4/PrimedGun-ShaderCache` from 2026-12-16 to 12-20; of the tagged builds only v1.0.0-beta.4

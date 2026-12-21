@@ -604,7 +604,12 @@ Video > Quality and Frame rate:
   shader compile would take more than about five seconds (a new install, an app or GPU driver
   update), the boot stays on the first logo with the compile count until it is done, so play starts
   without shader stutter; A or Start plays at once, and a warm start never waits. Env
-  `MP2_SHADER_HOLD`.
+  `MP2_SHADER_HOLD`. The launchers (PC and Quest) start that compile by themselves (Compile
+  Shaders) when they open with a playable game selected and the shaders are not compiled for this
+  version and these settings, so a new install waits in the launcher instead of on the first logo.
+  Play waits for it, and Stop or Cancel ends it until the launcher is opened again. A start that
+  finished its own compile counts too: the game leaves `shaders-ready.txt` in the user folder,
+  which the launcher reads and deletes.
 - `show_cheats`: Debug > Show cheats (only reveals the cheat rows; God mode itself is never
   saved).
 - `per_pixel_lighting`: Quality > Per-pixel lighting (Aurora lights per pixel); env
