@@ -1,3 +1,17 @@
+## The player's boss fights from the debug menu; list 19622 rows (2026-12-21)
+
+The player started fights from DEBUG > TELEPORT > BOSS FIGHTS: Alpha Splinter, Bomb Guardian, Dark
+Samus, Amorbis, Alpha Blogg and Spider Guardian. Start: 4750 pipelines ready 10.6 s after startup, 0
+Dawn misses. In play: 14 new pipelines: 4 in a cutscene near the end of the Dark Samus fight (Agon
+Wastes area 46), 10 at the start of the Spider Guardian fight (Sanctuary Fortress); 27 skipped
+draws, no late misses, no stall. The portal test before it left 2 more, after a portal ride. Each
+differs from a list row in one to six bytes: alphaUpdate (2786), dstAlpha (2764-2767), depthUpdate
+(2785), blend factors (2752, 2756), or other single bytes of the shader's stages.
+
+List: the 19572-row list and the player's export (`build/usertest1221b-export`, with both logs),
+19622 rows (31 new, 17 EyeClipImmediate twins, 2 see-through hard halves of the arms); all 16 are in
+it; `check` clean. `ctest -L port` 79/79.
+
 ## The elevator ride follows the cinematic-screen setting in the headset (2026-12-21)
 
 Reported by the player after the portal fix: an elevator's ride between worlds still played in 2D
