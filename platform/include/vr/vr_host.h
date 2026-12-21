@@ -88,6 +88,9 @@ int TakeDimensionResult();
 void TeleportReloadRoom();
 void TeleportToRoom(uint32_t area);
 void TeleportToWorld(uint32_t world);
+// BOSS FIGHTS: warps to a boss's room and starts its fight, also on a save that has beaten it
+// (port_boss_fight.h).
+void TeleportStartBossFight(uint32_t fight);
 
 // The save states (the F1 overlay's page).
 struct StateSlotInfo {

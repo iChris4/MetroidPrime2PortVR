@@ -39,6 +39,7 @@
 #include "port_photo.h"
 #include "port_radial.h"
 #include "port_third_person.h"
+#include "vr/vr_pad.h"
 
 namespace {
 // Morph Ball camera control (issue #54), per player. Kept out of CBallCamera so the save-state
@@ -2213,7 +2214,8 @@ void CBallCamera::PortManualOrbit(float dt, CStateManager& mgr) {
     return;
   }
   // Spring Ball springs on the right stick's up, so with it on the stick only turns the camera.
-  const bool stickPitch = !PortOverlay::SpringBall();
+  // PortVr: on the VR controllers the VR menu's MORPH BALL JUMP says whether it is on.
+  const bool stickPitch = !PortVr::VrSpringBallEnabled(PortOverlay::SpringBall());
   float yaw = 0.f;
   float pitch = 0.f;
   PortMouse::TakeBallLook(yaw, pitch, stickPitch, player.GetPlayerIndex());

@@ -28,6 +28,7 @@
 #include <string.h>
 
 #ifdef TARGET_PC
+#include "port_boss_fight.h"
 #include "port_overlay.h"
 #endif
 
@@ -316,6 +317,10 @@ CGameState::CGameState()
 , mHardMode(false)
 , mInitPowerupsAtFirstSpawn(true)
 , mIsDarkWorld(false) {
+#ifdef TARGET_PC
+  // Port: a boss fight from the debug menu ends with the game state it ran in.
+  PortBossFight::GameStateReplaced();
+#endif
   for (int player = 0; player < 4; ++player) {
     mPlayerStates.push_back(rstl::ncrc_ptr< CPlayerState >(rs_new CPlayerState(player, nullptr)));
   }
@@ -343,6 +348,10 @@ CGameState::CGameState(CBitStreamReader& in)
 , mHardMode(false)
 , mInitPowerupsAtFirstSpawn(true)
 , mIsDarkWorld(false) {
+#ifdef TARGET_PC
+  // Port: a boss fight from the debug menu ends with the game state it ran in.
+  PortBossFight::GameStateReplaced();
+#endif
   in.ReadBits(32); // GMST
   in.ReadBits(32); // Timestamp
   mHardMode = in.ReadPackedBool();
@@ -581,6 +590,10 @@ void CGameState::SerializeNewForCleanSlot(CBitStreamWriter& out, bool hardMode) 
 }
 
 void CGameState::PutTo(CBitStreamWriter& out) {
+#ifdef TARGET_PC
+  // Port: a boss fight's rooms are written with the save's layers (port_boss_fight.h).
+  const PortBossFight::SaveScope bossFightLayers(*this);
+#endif
   out.WriteBits('GMST', 32);
   out.WriteBits(OSTicksToSeconds(OSGetTime()), 32);
   out.WriteBits(mHardMode ? 1 : 0, 1);

@@ -4,6 +4,7 @@
 #include "Kyoto/CARAMManager.hpp"
 #ifdef TARGET_PC
 #include "Kyoto/Graphics/CCubeSurface.hpp"
+#include "port_boss_fight.h"
 #include "port_pipeline_context.h"
 #include "port_savestate.h"
 #include <cstdlib>
@@ -353,6 +354,10 @@ bool CGameArea::UpdateDependencyLoading(CStateManager& mgr) {
 }
 
 void CGameArea::VerifyTokenList(CStateManager& mgr) {
+#ifdef TARGET_PC
+  // Port: a boss fight's room loads with the new-game layers (port_boss_fight.h).
+  PortBossFight::AreaReadsLayers(mgr, mSelfIdx.Value());
+#endif
   const CWorldLayerState& layers = *mgr.mCurrentWorldLayerState;
   if (GetTokenCount() == 0) {
 #ifdef TARGET_PC

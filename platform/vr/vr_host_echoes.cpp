@@ -16,6 +16,7 @@
 #include "MetroidPrime/Player/CGameState.hpp"
 
 #include "debug_ui/debug_ui_internal.h"
+#include "port_boss_fight.h"
 #include "port_debug.h"
 #include "port_logfile.h"
 #include "port_overlay.h"
@@ -223,6 +224,9 @@ void AddTeleportPlaces(PortVr::VrMenu::View& view) {
     }
   }
   view.worlds = sWorlds;
+  for (int i = 0; i < PortBossFight::Count(); ++i) {
+    view.bosses.push_back({static_cast< uint32_t >(i), PortBossFight::Name(i)});
+  }
 }
 
 void TeleportCycleArea(int delta) { PortWarp::CycleArea(delta); }
@@ -244,6 +248,8 @@ void TeleportToWorld(uint32_t world) {
   std::snprintf(text, sizeof(text), "%08x", static_cast< unsigned >(world));
   PortWarp::World(text, "");
 }
+
+void TeleportStartBossFight(uint32_t fight) { PortBossFight::Start(static_cast< int >(fight)); }
 
 int SelectedStateSlot() { return PortSaveState::SelectedSlot(); }
 void SetSelectedStateSlot(int slot) { PortSaveState::SetSelectedSlot(slot); }

@@ -1,3 +1,92 @@
+## The Morph Ball jump on the VR controllers: flick, jump button, both (2026-12-21)
+
+Asked by the player after their 12-21 run: Echoes in VR had no Morph Ball jump, and the jump should
+be a flick of the right controller, as Metroid Prime Trilogy's Wii Remote flick. The cause: the
+port's Spring Ball (C-stick up in Morph Ball, `PortOverlay::SpringBall`) was off in the player's
+Quest settings (`spring_ball=0`). The VR menu's CONTROLS page 1 gets MORPH BALL JUMP after A BUTTON
+JUMP: NONE, FLICK (the default), JUMP BUTTON or BOTH; the F1 VR tab has the same as a combo, saved
+as `vr_ball_jump` (none, flick, button, both). Morph Ball Bombs are still needed, as for the flat
+Spring Ball.
+
+- FLICK: the weapon hand's controller (the right one unless the cannon is in the left hand) snapped
+  up: its nose pitching up faster than 6 rad/s about its own right axis (the gyro flick's default
+  rate), or the controller jerked up faster than 1.6 m/s, both from the runtime's own velocities of
+  the grip (XrSpaceVelocity). One flick springs once: the hand has to settle under 2 rad/s and
+  0.6 m/s before the next one counts, and a motion already under way when the ball forms does not
+  count. Morph Ball only, and not while the VR menu has the controllers (the OpenXR snapshot's new
+  `withheld`). A flick asks for one Spring Ball through the request the gyro flick and the Spring
+  Ball action make (`PortTouch::RequestSpringBall`, 0.12 s), which `ComputeBallMovement` takes, so
+  a flick just before the ball lands still springs. A first version held the C-stick up instead;
+  the ball scales its input by its own divisor, so the request is the safer route. Each flick logs
+  `[vr] morph ball flick: pitch <rad/s>, rise <m/s>`, to tune the two rates from a headset log.
+- JUMP BUTTON: the right stick pushed up in Morph Ball (the Morph Ball layout's C-stick, as
+  before), or a custom layout's Spring Ball control. Under FLICK alone the right stick's up is cut
+  in Morph Ball, so the stick does not spring by itself.
+- In VR the mode replaces the flat `spring_ball` setting (`PortVr::VrSpringBallEnabled`): NONE
+  turns the Spring Ball off, the three others on. The ball camera's stick pitch
+  (`CBallCamera::PortManualOrbit`) follows the same answer, so under NONE the stick's up and down
+  pitch the ball camera again. Off VR, or with the VR pad not on the first port, the flat setting
+  decides as before: PC flat desk check, `springball 1` and `cstick 0 127 10` in Morph Ball raised
+  the ball from z -19.19 to -17.43, `springball 0` left it on the floor.
+
+Code: `platform/include/vr/vr_ball_jump.h` (modes, settings value, the flick detector; the same code
+as MP1's, test `port_vr_ball_jump_tests`), `platform/vr/vr_pad.cpp`, `vr_settings`, the menu row in
+`platform/include/vr/vr_menu.h` (shown at row 6, item 16 after PrimedGun's rows;
+`port_vr_menu_tests`), `vr_debug_tab.cpp`, `CMorphBall.cpp`, `CBallCamera.cpp`.
+The launchers' Controller tabs (PC and Quest) offer it too, after Beam wheel lights the HUD beam
+box, and their Reset Controller resets it (key `vr_ball_jump` in `launcher/core/launcher_keys.cpp`;
+`port_launcher_tests` checks its default and names against the game's). The player confirmed it
+in the headset on 12-21 with these rates.
+
+## Boss fights from the debug menu, also on a save that beat them (2026-12-21)
+
+Asked by the player: their save has beaten bosses, so a boss room no longer starts its fight, and
+testing a fight in the headset needed an old save. The VR menu's DEBUG > TELEPORT gets a BOSS FIGHTS
+list (its last row; each fight's row says START): one click warps to the boss's room and starts the
+fight there, on any save, with the player's own items. The console has the same as
+`bossfight [n|key]` (no argument lists the fights and the one under way). Fifteen fights: Alpha
+Splinter, Bomb Guardian, Jump Guardian, the three Dark Samus fights, Amorbis, Alpha Blogg, Grapple
+Guardian, Boost Guardian, Chykka, Power Bomb Guardian, Spider Guardian, Quadraxis, Emperor Ing.
+
+A beaten boss stays beaten through its room's script layers and the mailbox's stored messages. For
+the visit, the fight's room loads with the new-game layers (the card's world defaults) and its load
+skips the mailbox (`CStateManager::AreaLoaded`), while every other room stays the save's. Then the
+start lines of the shader tour's fights run (`tools/shader_tour_bosses.py` FIGHTS: triggers fired,
+messages sent, layers streamed in, teleports, and for the Spider Guardian a reload of the room),
+once the room is loaded, the player in it, no warp pending and the world running, after a settle of
+1 s; the arrival gives up after 90 s, a step after 60 s.
+
+The save comes back exactly as it was: when the room unloads (`PrepareAreaUnload`), when the player
+leaves for another world, and in every write of the game state (memory card, backup buffer, save
+state: a scope at the top of `CGameState::PutTo`), the room's layers and the area's memory relays
+(the world's SAVW relays of that area) are the save's. Nothing the fight switches in its room is
+kept. A first version kept the fight's own layer changes (so a first win would count); the Alpha
+Splinter test then left the intro's "Boss Snatch Cinematic" layer on in the save after leaving
+mid-fight, so the give-back is exact now. A new game state (a death's continue, a loaded state,
+another file) ends the fight with nothing to give back. The game-free part,
+`platform/include/port_boss_fight_core.h`, is the same file as Prime 1's (test
+`port_boss_fight_tests`); the fights and hooks are in `platform/port_boss_fight.cpp`
+(`CGameArea::VerifyTokenList`, `CStateManager`, `CGameState`); the menu in
+`platform/include/vr/vr_menu.h` (`TeleportItem::Bosses`, `DebugPageKind::Bosses`, checked by
+`port_vr_menu_tests`) and `PortVrHost::TeleportStartBossFight`.
+
+Limits: a reward in the fight's room can be collected again (and shows again afterwards, since its
+message goes back to the save's); what the fight changes outside its room stays (the player's items,
+another room's layers switched by its scripts); a fight won on a save that had not beaten the boss
+does not count. Chykka's larva wakes when the cocoon's pods are shot, as in the game. A save state
+taken mid-fight holds the save's layers with the fight's objects.
+
+PC, flat, scratch user and cache folders with a copy of the player's Quest card (slot 0, Great
+Temple): a plain warp to the Alpha Splinter's room had no Splinter; `bossfight alphasplinter`
+loaded the new-game layers (225 against the save's 209), skipped the room's 3 stored messages and
+started the fight (six CSplinter, the snatch layer on); leaving for Agon Wastes gave back 209 and
+put 1 message back, and a plain warp back showed the save's layers and no Splinter. All fifteen
+reached "started" with every start object found; the screenshots show each intro or the boss's
+health bar; Dark Samus 3 is there after her intro (90 s); Chykka's larva was not checked (its
+cocoon was not shot). A state saved
+mid-fight and loaded had the save's layers and ended the fight. `ctest -L port` 78/78. Unverified
+in the headset.
+
 ## The launchers compile the shaders by themselves (2026-12-21)
 
 Asked by the player: a new install waited on the first logo (wait_for_shaders) unless Compile Shaders

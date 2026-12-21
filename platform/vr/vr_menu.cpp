@@ -161,6 +161,7 @@ public:
     void ReloadRoom() override { PortVrHost::TeleportReloadRoom(); }
     void GoToRoom(uint32_t area) override { PortVrHost::TeleportToRoom(area); }
     void GoToWorld(uint32_t world) override { PortVrHost::TeleportToWorld(world); }
+    void StartBossFight(uint32_t fight) override { PortVrHost::TeleportStartBossFight(fight); }
     // LIGHT / DARK WORLD's outcome, which the game gives a frame later; it stays until the
     // next press, as the overlay's line does.
     bool NoTwinRoom() {

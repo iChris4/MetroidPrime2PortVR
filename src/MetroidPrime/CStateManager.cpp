@@ -168,6 +168,7 @@
 #include "port_overlay.h"
 #include "port_savestate.h"
 #include "port_warp.h"
+#include "port_boss_fight.h"
 #include "MetroidPrime/PortScanTarget.hpp"
 #include "MetroidPrime/PortSkipFrontEnd.hpp"
 #ifdef TARGET_PC
@@ -638,13 +639,22 @@ void CStateManager::BuildNearList(rstl::reserved_vector< TUniqueId, kMaxObjects 
 void CStateManager::AreaLoaded(TAreaId area) {
 #ifdef TARGET_PC
   // PORT: a save state's room state carries what the mailbox's messages did (RoomRestoreOwnsArea).
-  if (!PortSaveState::RoomRestoreOwnsArea(*this, area.Value()))
+  // Port: a boss fight's room loads as a new game has it, without them (port_boss_fight.h).
+  if (!PortSaveState::RoomRestoreOwnsArea(*this, area.Value()) &&
+      !PortBossFight::SkipsMailbox(*this, area.Value()))
 #endif
   mMailbox->SendMsgs(area, *this);
   mEnvFxManager->AreaLoaded();
+#ifdef TARGET_PC
+  PortBossFight::AreaLoaded(*this, area.Value());
+#endif
 }
 
 void CStateManager::PrepareAreaUnload(TAreaId area) {
+#ifdef TARGET_PC
+  // Port: a boss fight's room gets the save's layers back as the player leaves it.
+  PortBossFight::AreaUnloads(*this, area.Value());
+#endif
   const rstl::list< CEntity* >& doors = GetDoorList();
   for (rstl::list< CEntity* >::const_iterator it = doors.begin(); it != doors.end(); ++it) {
     CScriptDoor* door = static_cast< CScriptDoor* >(*it);
@@ -4527,6 +4537,8 @@ void CStateManager::Update(float inputDt, CArchitectureQueue& queue) {
   // A warp request from the platform (env, hotkey or MP2_INPUT token) is served here, once
   // the world exists; a world reload ends the update early through QuitGame.
   PortWarpTick();
+  // Port: a boss fight's start steps (DEBUG > TELEPORT > BOSS FIGHTS).
+  PortBossFight::Tick(*this, dt);
   if (PortSaveState::ConsumeSkipUpdate()) {
     // a room state was just applied: the world does not advance this update; only the new objects
     // get their first Think and the dead are freed

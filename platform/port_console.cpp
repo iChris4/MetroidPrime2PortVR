@@ -15,6 +15,7 @@
 #include "port_harness.h"
 #include "port_vpads.h"
 #include "port_controls.h"
+#include "port_boss_fight.h"
 #include "port_console.h"
 #include "port_discord.h"
 #include "port_mouse.h"
@@ -4884,6 +4885,36 @@ void CmdFire(CStateManager& mgr, const Args& args, std::string& out) {
   out += line;
 }
 
+// bossfight [n|key]: DEBUG > TELEPORT > BOSS FIGHTS. Without an argument it lists the fights and
+// the one under way; with one it warps to that fight's room and starts it there, also on a save
+// that has beaten the boss (port_boss_fight.h). It answers at once: the warp follows.
+void CmdBossFight(CStateManager&, const Args& args, std::string& out) {
+  if (args.size() > 2) {
+    Usage();
+    return;
+  }
+  char line[160];
+  if (args.size() < 2) {
+    for (int i = 0; i < PortBossFight::Count(); ++i) {
+      std::snprintf(line, sizeof(line), "%2d  %-18s %s\n", i + 1, PortBossFight::Key(i), PortBossFight::Name(i));
+      out += line;
+    }
+    out += PortBossFight::Status() + "\n";
+    return;
+  }
+  const int index = PortBossFight::Find(Lower(args[1]));
+  if (index < 0) {
+    Fail("no such boss fight (bossfight lists them)");
+    return;
+  }
+  if (!PortBossFight::Start(index)) {
+    Fail("no game");
+    return;
+  }
+  std::snprintf(line, sizeof(line), "starting %s: warping there\n", PortBossFight::Name(index));
+  out += line;
+}
+
 float sCinematicPlaySpeed = 0.f;
 
 // cinespeed [n]: cinematics run n times faster (0 = off).
@@ -6281,6 +6312,9 @@ const CommandSpec kCommands[] = {
       "send <id> <msg> [from <id>] deliver a script message to an object (name or number), from a sender\n"},
     {"fire", CmdFire,
       "fire <id> <state>           the object sends that state's connections, as when it reaches it (active or not)\n"},
+    {"bossfight", CmdBossFight,
+      "bossfight [n|key]           list the boss fights (DEBUG > TELEPORT > BOSS FIGHTS), or warp to one and start it,\n"
+      "                            also on a save that beat it: its room loads as a new game has it, the save keeps its own\n"},
     {"cinespeed", CmdCineSpeed,
       "cinespeed [n]               cinematics run n times faster (0 = off; the shader tour)\n"},
     {"cardserial", CmdCardSerial,

@@ -759,7 +759,7 @@ if(AURORA_SDL3_TARGET)
         platform/port_pointer.cpp platform/port_pointer_menu.cpp
         platform/port_events.cpp platform/port_vpads.cpp platform/port_livesplit.cpp platform/port_harness.cpp platform/port_mouse.cpp
         platform/port_radial.cpp
-        platform/port_warp.cpp platform/port_freecam.cpp platform/port_third_person.cpp platform/port_photo.cpp platform/port_console.cpp platform/port_overlay.cpp platform/port_map_pickups.cpp platform/port_map_batch.cpp platform/port_disc_replace.cpp
+        platform/port_warp.cpp platform/port_boss_fight.cpp platform/port_freecam.cpp platform/port_third_person.cpp platform/port_photo.cpp platform/port_console.cpp platform/port_overlay.cpp platform/port_map_pickups.cpp platform/port_map_batch.cpp platform/port_disc_replace.cpp
         platform/port_gyro_motion.cpp platform/port_steam_triton.cpp
         platform/port_dynamic_res.cpp platform/port_video.cpp platform/port_gpu_driver.cpp platform/port_imgui_fonts.cpp
         platform/port_data_folder.cpp
@@ -1228,6 +1228,7 @@ if(AURORA_SDL3_TARGET)
     # The boot's wait for a cold startup compile (platform/include/port_shader_hold.h).
     mp_port_test(port_shader_hold_tests SOURCES tests/port_shader_hold.cpp INCLUDES platform/include)
     mp_port_test(port_shaders_ready_tests SOURCES tests/port_shaders_ready.cpp INCLUDES platform/include)
+    mp_port_test(port_boss_fight_tests SOURCES tests/port_boss_fight.cpp INCLUDES platform/include)
     mp_port_test(port_seg_id_map_tests
         SOURCES tests/port_seg_id_map.cpp src/Kyoto/Animation/CCharAnimMemoryMetrics.cpp
         INCLUDES include extern/aurora/include extern/musyx-port/include
@@ -1262,7 +1263,7 @@ if(AURORA_SDL3_TARGET)
         mp_port_test(port_vr_${t}_tests SOURCES tests/port_vr_${t}.cpp
             INCLUDES platform/include extern/aurora/include extern/aurora/lib)
     endforeach()
-    foreach(t wrist_visor controller_layout smooth_turn hand_controller)
+    foreach(t wrist_visor controller_layout smooth_turn hand_controller ball_jump)
         mp_port_test(port_vr_${t}_tests SOURCES tests/port_vr_${t}.cpp INCLUDES platform/include)
     endforeach()
     mp_port_test(port_vr_policy_tests SOURCES tests/port_vr_policy.cpp platform/vr/prime_vr_policy.cpp

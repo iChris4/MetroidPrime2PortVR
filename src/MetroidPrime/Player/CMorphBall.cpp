@@ -70,6 +70,7 @@
 #include "port_overlay.h"
 #include "port_prime1_tweaks.h"
 #include "port_touch.h"
+#include "vr/vr_pad.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -4099,7 +4100,9 @@ const float kSpringBallCooldown = 40.f / 60.f;
 float sSpringBallCooldown = 0.f;
 
 bool SpringBallUnlocked(const CPlayer& player) {
-  return PortOverlay::SpringBall() && player.GetPlayerState() != nullptr &&
+  // PortVr: with the VR controllers on the pad, the VR menu's MORPH BALL JUMP decides in place of
+  // the Spring Ball setting (NONE turns it off).
+  return PortVr::VrSpringBallEnabled(PortOverlay::SpringBall()) && player.GetPlayerState() != nullptr &&
          player.GetPlayerState()->GetItemAmount(CPlayerState::kIT_MorphBallBombs, true) != 0;
 }
 } // namespace
