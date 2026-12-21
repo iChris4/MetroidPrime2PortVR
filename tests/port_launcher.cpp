@@ -14,6 +14,7 @@
 #include "../launcher/core/settings_model.h"
 
 #include "port_graphics_backend.h"
+#include "port_overlay.h"
 #include "vr/vr_settings.h"
 
 #include <cstdio>
@@ -393,6 +394,23 @@ void TestBallJumpChoices() {
     Mode parsed = Mode::Flick;
     Check(PortVr::BallJump::Parse(name, parsed) && name == PortVr::BallJump::SettingName(parsed),
           "every launcher Morph Ball jump name is one the game reads back unchanged");
+  }
+}
+
+// Echoes' portal ride: the launcher offers the overlay's three modes as settings.cfg stores them,
+// the original ride by default, and Reset All leaves it alone as it does quick_resume.
+void TestPortalTransitionChoices() {
+  const KeyInfo* info = FindKey("portal_transition");
+  Check(info != nullptr && info->kind == KeyKind::Choice, "portal_transition is a launcher choice");
+  if (info == nullptr) {
+    return;
+  }
+  Check(!info->resetAll, "Reset All leaves the portal ride alone");
+  Check(info->defaultValue == std::to_string(PortOverlay::kPortalTransition_Original),
+        "portal_transition defaults to the game's original ride");
+  for (int mode = PortOverlay::kPortalTransition_Original; mode <= PortOverlay::kPortalTransition_Skip; ++mode) {
+    const std::string name = std::to_string(mode);
+    Check(Canonical(*info, name) == name, "the launcher offers every portal ride mode");
   }
 }
 
@@ -794,6 +812,7 @@ int main(int argc, char** argv) {
   TestDefaultsMatchGame();
   TestGraphicsBackendChoices();
   TestBallJumpChoices();
+  TestPortalTransitionChoices();
   TestRangesInsideGameClamps();
   TestDiscProbe(root);
   TestImport(root / "import");

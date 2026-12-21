@@ -156,7 +156,8 @@ Game page:
   portal (`CPortalTransition`, run by `CMFGame` kFS_PortalTransition for a dock, or by `CWorldTransManager`
   from a teleporter). Fast runs it at double speed; Skip drops it, so the fade-in follows the load
   (about 10 s / 5.5 s / 2 s). Original
-  experience forces Original.
+  experience forces Original. PrimedGun Echoes also shows it in the VR menu (CONFIG > PORTAL
+  TRANSITION, the last page) and in the launchers' Port Config tab.
 - `language`: Cutscenes > Language (0 English, 1 German, 2 French, 3 Spanish, 4 Italian, 5 Dutch,
   6 Japanese); env `MP2_LANGUAGE`, console `language`. Picks the string-table language. Applied live:
   every STRG keeps all its sections and `GetString` picks the current one, so tables already loaded follow

@@ -93,6 +93,8 @@ bool sPortSkipSettling = false;
 // A kFS_CinematicSkip is in progress, settle included (CMFGame::PortCinematicSkipActive).
 bool sPortSkipFlow = false;
 const float kPortSkipSettle = 0.5f;
+// The game flow CMFGame::PortVrPortalFrame reads (one at a time; game thread).
+const CMFGame* sPortVrGame = nullptr;
 } // namespace
 #endif
 
@@ -116,6 +118,7 @@ CMFGame::CMFGame(rstl::ncrc_ptr< CStateManager > stateManager,
   gpMain->SetGameFlowBuilt(true);
 #ifdef TARGET_PC
   sPortGameEnded = false;
+  sPortVrGame = this;
 #endif
   mMultiplayerGuiActive = false;
   gpGameState->PreviousGameResults().mShowResults = false;
@@ -129,6 +132,9 @@ CMFGame::~CMFGame() {
   sPortSkipFlow = false;
   sPortSkipSettling = false;
   sPortLoadCinematicSkip = false;
+  if (sPortVrGame == this) {
+    sPortVrGame = nullptr;
+  }
 #endif
   CSfxManager::SetMuted(false);
   CDecalManager::Reinitialize();
@@ -155,6 +161,26 @@ CMFGame::~CMFGame() {
 
 #ifdef TARGET_PC
 bool CMFGame::PortCinematicSkipActive() { return sPortSkipFlow; }
+
+CMFGame::EPortVrPortalFrame CMFGame::PortVrPortalFrame() {
+  // PortVr: read after the frame's update, so it is the state the coming draw shows (Draw).
+  const CMFGame* game = sPortVrGame;
+  if (game == nullptr) {
+    return kPVPF_None;
+  }
+  if (game->mFlowState == kFS_PortalTransition) {
+    return game->mTransitionPhase >= kTP_Load && game->mTransitionPhase <= kTP_FadeIn &&
+                   !game->mPortalTransition.null()
+               ? kPVPF_Ride
+               : kPVPF_Hold;
+  }
+  // In game, the phase is set only by a dock crossing: its fade out, the load that draws nothing
+  // before the flow moves on, and the fade in after it.
+  if (game->mFlowState == kFS_InGame && game->mTransitionPhase != kTP_None) {
+    return kPVPF_Hold;
+  }
+  return kPVPF_None;
+}
 
 void CMFGame::PortMarkGameEnded() {
   // The credits' window takes the updates, so kFS_CinematicSkip's update case may never run again

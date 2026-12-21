@@ -19,6 +19,15 @@ public:
   // Port: a cinematic skip is running (kFS_CinematicSkip, its settle included). The mouse, gyro
   // and twin-stick aim keep their hands off the view through it (CPlayer::UpdateMouseAim).
   static bool PortCinematicSkipActive();
+  // PortVr: what a dock crossing (a portal between Aether and Dark Aether) has the current game
+  // flow draw, for the headset's presentation (vr_host_echoes.cpp PublishGameMode). It draws no
+  // world, which the VR layer would otherwise take for the front end.
+  enum EPortVrPortalFrame {
+    kPVPF_None, // no dock crossing
+    kPVPF_Ride, // the portal ride (CPortalTransition) is drawn
+    kPVPF_Hold, // its fades and loads, or a hop with no ride (Portal transition > Skip, a warp)
+  };
+  static EPortVrPortalFrame PortVrPortalFrame();
 #endif
 
   enum EFlowState {

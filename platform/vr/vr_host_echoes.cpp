@@ -11,6 +11,7 @@
 #include "vr/vr_pad.h"
 #include "vr/vr_view.h"
 #include "MetroidPrime/CCameraManager.hpp"
+#include "MetroidPrime/CMFGame.hpp"
 #include "MetroidPrime/CMemoryCard.hpp"
 #include "MetroidPrime/CStateManager.hpp"
 #include "MetroidPrime/Player/CGameState.hpp"
@@ -32,6 +33,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 namespace PortDebug {
@@ -79,6 +81,25 @@ void PublishGameMode(bool lastFrameDrewWorld, uint64_t framesDrawn) noexcept {
       mode = PortVr::VRGameMode::FrontEnd;
     }
   }
+  // A dock crossing (a portal between Aether and Dark Aether) draws no world, so its frames read as
+  // the front end above and went on the virtual screen. The ride is a cinematic, so the
+  // cinematic-screen setting decides where it plays; its fades and loads, and a hop with no ride
+  // (Portal transition > Skip), stay in the world. That includes the first frame back, which
+  // draws the world after a frame that did not.
+  if (StateManager() != nullptr) {
+    switch (CMFGame::PortVrPortalFrame()) {
+    case CMFGame::kPVPF_Ride:
+      mode = PortVr::VRGameMode::Cinematic;
+      break;
+    case CMFGame::kPVPF_Hold:
+      if (mode == PortVr::VRGameMode::FrontEnd) {
+        mode = PortVr::VRGameMode::InGame;
+      }
+      break;
+    default:
+      break;
+    }
+  }
   // As the Metroid Prime VR port's main.cpp: a message box or the save prompt reports itself
   // whether or not the world was drawn (on the virtual screen the world stops after the pause
   // blur's first copy). Its mode is kept for the frame it closes on, which draws the world again
@@ -101,6 +122,15 @@ void PublishGameMode(bool lastFrameDrewWorld, uint64_t framesDrawn) noexcept {
     --sBoxHoldFrames;
   } else {
     sBoxHoldFrames = 0;
+  }
+  // Diagnostic (MP2_DEBUG_TRANS=1, with CMFGame::Draw's [trans] lines): each change of the mode
+  // reported, before the policy's debounce (vr/prime_vr_policy.h VRGameMode numbers).
+  static const bool sLogMode = std::getenv("MP2_DEBUG_TRANS") != nullptr;
+  static int sLoggedMode = -1;
+  if (sLogMode && static_cast< int >(mode) != sLoggedMode) {
+    sLoggedMode = static_cast< int >(mode);
+    std::fprintf(stderr, "[trans] vr game mode %d (frame %llu)\n", sLoggedMode,
+                 static_cast< unsigned long long >(framesDrawn));
   }
   PortVr::PrimeVRPolicyPublishGameMode(mode, framesDrawn);
 }
@@ -186,6 +216,9 @@ bool ResumeQuestionShown(ResumeQuestion&) { return false; }
 
 bool QuickResume() { return PortOverlay::QuickResume(); }
 void SetQuickResume(bool on) { PortOverlay::SetQuickResume(on); }
+int PortalTransition() { return PortOverlay::PortalTransition(); }
+bool PortalTransitionForced() { return PortOverlay::OriginalExperience(); }
+void SetPortalTransition(int mode) { PortOverlay::SetPortalTransition(mode); }
 // The Metroid Prime port's draw tags (a debug overlay of draw names) have no counterpart here.
 bool DrawTags() { return sDrawTags; }
 void SetDrawTags(bool on) { sDrawTags = on; }

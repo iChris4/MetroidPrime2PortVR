@@ -149,6 +149,10 @@ public:
         PortVrHost::SetQuickResume(on);
         m_save = true;
     }
+    void SetPortalTransition(int mode) override {
+        PortVrHost::SetPortalTransition(mode);
+        m_save = true;
+    }
     void SetDrawTags(bool on) override { PortVrHost::SetDrawTags(on); }
 
     // DEBUG's TELEPORT pages: the F1 overlay's Teleport block.
@@ -326,6 +330,8 @@ VrMenu::View BuildView(Menu& menu, const PortVrSettings& settings, double now) {
     view.log_file = PortVrHost::LogFile();
     view.draw_tags = PortVrHost::DrawTags();
     view.quick_resume = PortVrHost::QuickResume();
+    view.portal_transition = PortVrHost::PortalTransition();
+    view.portal_transition_forced = PortVrHost::PortalTransitionForced();
     // The eye size the chosen render scale gives, at once when it changes.
     const OpenXREyeResolution eye = OpenXRGetEyeResolution(settings.render_scale);
     view.eye_width = eye.scaled_width;

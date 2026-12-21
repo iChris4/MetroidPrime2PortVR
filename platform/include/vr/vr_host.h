@@ -72,6 +72,11 @@ void SetLogFile(bool on);
 void StartLogFile();
 bool QuickResume();
 void SetQuickResume(bool on);
+// The light/dark world portal ride, the overlay's Portal transition (0 original, 1 fast,
+// 2 skip); forced to original while Original experience is on.
+int PortalTransition();
+bool PortalTransitionForced();
+void SetPortalTransition(int mode);
 bool DrawTags();
 void SetDrawTags(bool on);
 

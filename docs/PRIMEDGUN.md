@@ -1,3 +1,54 @@
+## The portal ride between Aether and Dark Aether in the VR menu and the launchers (2026-12-21)
+
+Asked by the player: the ride through a light/dark world portal (`CPortalTransition`, about 10 s,
+perhaps there to hide the disc's loading) breaks the pace of exploring. The port already has the
+setting (`portal_transition`, F1 > Enhancements > Pace > Portal transition: Original, Fast at
+double speed, or Skip, which drops the ride so the fade-in follows the load; console `portal`),
+but nothing in PrimedGun showed it. Now:
+
+- VR menu: CONFIG, last page, PORTAL TRANSITION after OFF-HAND ARM and before RESET CONFIG
+  (ORIGINAL, FAST, SKIP; a click moves to the next). It is the game's own setting, read and set
+  through `vr_host` (`PortOverlay::PortalTransition` / `SetPortalTransition`, saved in
+  settings.cfg) like QUICK RESUME, so RESET CONFIG leaves it alone. While Original experience is
+  on, the game holds it at the original ride: the row says PORTAL TRANSITION - ORIGINAL EXPERIENCE
+  and takes no click.
+- Launchers (PC and Quest): Port Config, Portal transition after Quick resume (Original, Fast,
+  Skip), key `portal_transition` (0, 1, 2 as settings.cfg stores it), which Reset All leaves alone
+  as it does `quick_resume`. `port_launcher_tests` checks the choices against the overlay's modes.
+- The default stays Original, as in the flat game.
+
+Measured on the PC desk game (Temple Grounds slot 8's portal, the dock told SetToMax, the game's
+`[portal] ride over` line): Original 10.02 s, Fast 5.52 s, Skip 2.03 s. The setting reached
+settings.cfg as `portal_transition`. The PC launcher read a preset Skip in its Port Config tab.
+`ctest -L port` 79/79 (the menu test checks the row, its cycle and the hold). The player
+confirmed the option in the headset.
+
+Their run showed two more things, both from the headset's presentation:
+
+- With Cinematic cutscene on the VR screen off, the ride still played in 2D on the virtual
+  screen.
+- With Skip, the virtual screen came up for a few frames in the middle of the hop.
+
+The cause: a dock crossing never draws the world (`CMFGame::Draw`, `kFS_PortalTransition`
+draws only the ride and the white fade), so `PublishGameMode` reported those frames as the
+front end, which goes on the virtual screen. Skip's hop is still about a second of fades and
+load, longer than the policy's debounce (45 frames). `CMFGame::PortVrPortalFrame` now tells the
+VR host what the coming draw shows; it is read after the frame's update, so it has no frame of
+lag:
+
+- The ride (loading, playing, fading in): a cinematic, so the cinematic-screen setting decides
+  where it plays. Off plays it in both eyes from the ride's camera; its cinema bars are already
+  dropped in the headset (`CCameraFilter`).
+- The rest of the crossing (fade out, the load that draws nothing, the fade in), and a hop with
+  no ride (Skip, a warp's): in game, kept immersive. That includes the first frame back, which
+  draws the world after a frame that did not.
+
+`MP2_DEBUG_TRANS=1` now also prints each change of the mode reported (`[trans] vr game mode`).
+On the PC desk game, Skip one way and Original back: mode 2 (in game) through the whole Skip
+hop, 4 (cinematic) from the ride's first frame to its last, then 2, and no 1 (front end).
+Rides 2.03 s and 10.02 s as before. `ctest -L port` 79/79. The player confirmed it in the
+headset.
+
 ## The Morph Ball jump on the VR controllers: flick, jump button, both (2026-12-21)
 
 Asked by the player after their 12-21 run: Echoes in VR had no Morph Ball jump, and the jump should

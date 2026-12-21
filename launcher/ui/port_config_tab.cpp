@@ -43,6 +43,16 @@ void BuildPortConfigTab(TabContext& ctx, QTabWidget* tabs) {
 
   ctx.Check(layout, QObject::tr("Quick resume"), "quick_resume",
             QObject::tr("Save your place when quitting and offer to resume it at the next launch. On by default."));
+  ctx.Combo(layout, QObject::tr("Portal transition"), "portal_transition",
+            {{QObject::tr("Original"), QStringLiteral("0")},
+             {QObject::tr("Fast"), QStringLiteral("1")},
+             {QObject::tr("Skip"), QStringLiteral("2")}});
+  auto* portalNote = new QLabel(
+      QObject::tr("The ride through a light/dark world portal. Fast plays it at double speed; Skip "
+                  "goes to the other world as soon as it has loaded (about 10 s, 5.5 s and 2 s)."));
+  portalNote->setWordWrap(true);
+  portalNote->setObjectName(QStringLiteral("PrimedGunMuted"));
+  layout->addWidget(portalNote);
 
   layout->addWidget(ctx.Section(QObject::tr("VR Headset")));
   ctx.Check(layout, QObject::tr("Enable VR"), "vr_enabled",

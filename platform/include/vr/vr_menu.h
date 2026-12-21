@@ -311,6 +311,8 @@ struct View {
     bool musyx_audio = true;
     bool log_file = false;
     bool quick_resume = false;
+    int portal_transition = 0;             // PortOverlay::PortalTransition: 0 original, 1 fast, 2 skip
+    bool portal_transition_forced = false; // Original experience holds it at original
     bool draw_tags = true; // PortDebug::DrawTags
     uint32_t eye_width = 0; // per eye at the chosen render scale; 0 without a session
     uint32_t eye_height = 0;
@@ -360,6 +362,8 @@ public:
     virtual void SetLogFile(bool on) = 0;
     virtual void SetDrawTags(bool on) = 0;
     virtual void SetQuickResume(bool on) = 0;
+    // The light/dark world portal ride (0 original, 1 fast, 2 skip), saved with the game's settings.
+    virtual void SetPortalTransition(int mode) = 0;
     // DEBUG's TELEPORT pages: the overlay's Teleport block.
     virtual void CycleArea(int direction) = 0;
     virtual void CycleWorld(int direction) = 0;
@@ -418,6 +422,7 @@ enum class PortItem : uint8_t {
     OffhandRoll,
     OffhandShoulderHeight,
 
+    PortalTransition, // Echoes: the game's portal_transition, through View and Actions
     JoyConHandTracking,
     Reset,
 };
@@ -467,6 +472,9 @@ inline PortList PortItems(const View& view) {
     add(PortItem::FloatingHud);
     add(PortItem::Crosshair);
     add(PortItem::OffhandArm);
+    // PrimedGun Echoes: the ride through a light/dark world portal, a game setting like QUICK
+    // RESUME, on the last page before the reset (which leaves it alone).
+    add(PortItem::PortalTransition);
 
     if (view.joycons) {
         add(PortItem::JoyConHandTracking);
@@ -629,6 +637,7 @@ inline uint32_t DebugListPage(const View& view, DebugPageKind list) {
 inline constexpr std::array<float, 5> kRefreshRates = {0.0f, 72.0f, 80.0f, 90.0f, 120.0f};
 inline constexpr std::array<const char*, 5> kPerformanceLevels = {"boost", "sustained_high", "sustained_low",
                                                                   "power_savings", "default"};
+inline constexpr std::array<const char*, 3> kPortalTransitionTexts = {"ORIGINAL", "FAST", "SKIP"};
 inline constexpr std::array<const char*, 5> kPerformanceLevelTexts = {"BOOST", "SUSTAINED HIGH", "SUSTAINED LOW",
                                                                       "POWER SAVINGS", "DEFAULT"};
 
@@ -929,6 +938,12 @@ inline Row PortRow(const State& s, const PortVrSettings& v, const View& view, Po
         return {"FLOATING HUD", OnOff(v.floating_hud)};
     case PortItem::Crosshair:
         return {"CROSSHAIR", OnOff(v.crosshair)};
+    case PortItem::PortalTransition:
+        if (view.portal_transition_forced) {
+            return {"PORTAL TRANSITION - ORIGINAL EXPERIENCE", kPortalTransitionTexts[0]};
+        }
+        return {"PORTAL TRANSITION",
+                kPortalTransitionTexts[static_cast<size_t>(std::clamp(view.portal_transition, 0, 2))]};
     case PortItem::OffhandArm:
         return {"OFF-HAND ARM", OnOff(v.offhand_arm)};
     case PortItem::OffhandX:
@@ -2198,6 +2213,12 @@ inline void Activate(State& s, PortVrSettings& v, const View& view, double now, 
             break;
         case PortItem::OffhandArm:
             v.offhand_arm = !v.offhand_arm;
+            break;
+        case PortItem::PortalTransition:
+            // ORIGINAL, FAST, SKIP and round; Original experience holds it, so no click then.
+            if (!view.portal_transition_forced) {
+                actions.SetPortalTransition((std::clamp(view.portal_transition, 0, 2) + 1) % 3);
+            }
             break;
         case PortItem::JoyConHandTracking:
             v.joycon_hand_tracking = !v.joycon_hand_tracking;

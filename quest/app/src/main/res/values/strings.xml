@@ -3,6 +3,11 @@
     <string name="app_name">PrimedGun Echoes</string>
     <string name="primedgun_quick_resume">Quick resume</string>
     <string name="primedgun_quick_resume_note">Save your place when quitting and offer to resume it at the next launch. On by default.</string>
+    <string name="primedgun_portal_transition">Portal transition</string>
+    <string name="primedgun_portal_transition_original">Original</string>
+    <string name="primedgun_portal_transition_fast">Fast</string>
+    <string name="primedgun_portal_transition_skip">Skip</string>
+    <string name="primedgun_portal_transition_note">The ride through a light/dark world portal. Fast plays it at double speed; Skip goes to the other world as soon as it has loaded (about 10 s, 5.5 s and 2 s).</string>
     <string name="primedgun_texture_pack_folder">Texture Pack Folder</string>
     <string name="primedgun_texture_pack_help">Installing HD Texture Packs</string>
 </resources>

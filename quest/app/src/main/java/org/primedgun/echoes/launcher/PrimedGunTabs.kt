@@ -277,6 +277,17 @@ object PrimedGunTabs {
         })
         add(PrimedGunItem.Note("Opens the full options in a 2D panel, with or without a running game."))
         add(switch(context, R.string.primedgun_quick_resume, "quick_resume", R.string.primedgun_quick_resume_note))
+        add(
+            choice(
+                context, R.string.primedgun_portal_transition, "portal_transition",
+                listOf(
+                    R.string.primedgun_portal_transition_original to "0",
+                    R.string.primedgun_portal_transition_fast to "1",
+                    R.string.primedgun_portal_transition_skip to "2",
+                ),
+                R.string.primedgun_portal_transition_note
+            )
+        )
 
         add(header(context, R.string.primedgun_section_vr_headset))
         add(

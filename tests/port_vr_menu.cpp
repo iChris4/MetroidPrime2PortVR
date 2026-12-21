@@ -64,6 +64,7 @@ public:
   void SetMusyxAudio(bool on) override { musyx = on ? 1 : 0; }
   void SetLogFile(bool on) override { log = on ? 1 : 0; }
   void SetQuickResume(bool on) override { quickResume = on ? 1 : 0; }
+  void SetPortalTransition(int mode) override { portal = mode; }
   void SetDrawTags(bool on) override { tags = on ? 1 : 0; }
   void CycleArea(int direction) override { areaSteps += direction; }
   void CycleWorld(int direction) override { worldSteps += direction; }
@@ -89,6 +90,7 @@ public:
   int log = -1;
   int tags = -1;
   int quickResume = -1;
+  int portal = -1;
   int areaSteps = 0;
   int worldSteps = 0;
   int crossed = 0;
@@ -532,9 +534,9 @@ void TestConfig() {
   Check(v.floating_hud && BuildRows(s, v, pc)[11].label == std::string("FLOATING HUD") &&
             BuildRows(s, v, pc)[11].value == "ON",
         "floating HUD switch");
-  // Page 3: crosshair, tracked arm and reset.
+  // Page 3: crosshair, tracked arm, portal transition and reset.
   Click(s, v, pc, kNextX, kPageY, now, actions);
-  Check(s.port_page == 2 && ItemCount(s, pc) == 3, "config page 3");
+  Check(s.port_page == 2 && ItemCount(s, pc) == 4, "config page 3");
   Check(v.crosshair && BuildRows(s, v, pc)[0].label == std::string("CROSSHAIR") &&
             BuildRows(s, v, pc)[0].value == "ON",
         "the crosshair shows by default");
@@ -543,6 +545,24 @@ void TestConfig() {
   Check(v.offhand_arm, "tracked arm is enabled by default");
   Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 1), now, actions);
   Check(!v.offhand_arm && BuildRows(s, v, pc)[1].value == "OFF", "tracked arm toggle");
+  // PORTAL TRANSITION: the game's setting, ORIGINAL by default, a click asks for the next mode.
+  Check(BuildRows(s, v, pc)[2].label == std::string("PORTAL TRANSITION") &&
+            BuildRows(s, v, pc)[2].value == "ORIGINAL",
+        "portal transition row, original by default");
+  Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 2), now, actions);
+  Check(actions.portal == 1, "portal transition: original to fast");
+  View portal = pc;
+  portal.portal_transition = 2;
+  Check(BuildRows(s, v, portal)[2].value == "SKIP", "portal transition shows the game's mode");
+  Click(s, v, portal, kLabelX, RowY(kPortConfigTab, 2), now, actions);
+  Check(actions.portal == 0, "portal transition: skip back to original");
+  portal.portal_transition_forced = true;
+  actions.portal = -1;
+  Check(BuildRows(s, v, portal)[2].label == std::string("PORTAL TRANSITION - ORIGINAL EXPERIENCE") &&
+            BuildRows(s, v, portal)[2].value == "ORIGINAL",
+        "original experience holds the portal transition");
+  Click(s, v, portal, kLabelX, RowY(kPortConfigTab, 2), now, actions);
+  Check(actions.portal == -1, "a held portal transition takes no click");
   s.tab = kCalibrationTab;
   s.calibration_page = 2;
   for (uint32_t row = 1; row <= 6; ++row) {
@@ -568,9 +588,9 @@ void TestConfig() {
   Adjust(s, v, pc, -1);
   Check(Near(v.offhand_yaw, -180.f), "offhand rotation clamps to its file limit");
   s.tab = kPortConfigTab;
-  Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 2), now, actions);
+  Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 3), now, actions);
   Check(s.reset_confirm == kResetPortConfig && Near(v.render_scale, kVrRenderScaleMax), "reset config armed");
-  Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 2), now, actions);
+  Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 3), now, actions);
   Check(Near(v.render_scale, PortVrSettings{}.render_scale) && v.display_refresh_rate == 0.0f &&
             v.remove_cinematic_bars && v.look_to_lock_on && v.look_to_grapple && !v.look_lock_no_camera_turn &&
             !v.wrist_visor_enabled && Near(v.wrist_pitch, PortVrSettings{}.wrist_pitch) && v.cannon_targeting && v.room_scale && v.message_box_immersive && !v.floating_hud &&

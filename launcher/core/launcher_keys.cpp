@@ -45,6 +45,9 @@ constexpr KeyInfo kKeys[] = {
 
     // Echoes' own key, on by default (platform/port_overlay.cpp sQuickResume).
     {"quick_resume", K::Bool, "1", 0, 0, 0, true, false},
+    // Echoes' portal ride (platform/port_overlay.cpp sPortalTransition), as settings.cfg stores
+    // it: 0 original, 1 fast, 2 skip.
+    {"portal_transition", K::Choice, "0", 0, 0, 0, true, false, "0,1,2"},
 
     // Port Config: headset
     {"vr_enabled", K::Bool, "1"},
