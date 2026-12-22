@@ -181,6 +181,11 @@ void CSandworm::CreateCollisionActorManager(CStateManager& mgr) {
   RemoveMaterial(kMT_Target, kMT_Orbit, kMT_SeekerTarget, mgr);
 
   // Retail appends without resetting x984_segCount; a second call would overrun x988_segIds.
+#ifdef TARGET_PC
+  // Port: a loaded save state or quick resume brings back the count but not the collision actors, so
+  // this is that second call: it wrote the ids over x998_collisionActors and the next line crashed.
+  x984_segCount = 0;
+#endif
   for (int i = 0; i < 15; ++i) {
     const CSegId segId = animData->GetLocatorSegId(rstl::string_l(skSpineJoints[i].name));
     x988_segIds[x984_segCount] = static_cast< u8 >(segId.val());

@@ -1,3 +1,22 @@
+## Resuming the Bomb Guardian fight no longer crashes (2026-12-22)
+
+Reported by the player: resuming a game from the title crashed on the Quest, twice in a row. The
+state was the Bomb Guardian's fight (Agon Temple), and every resume of it crashed once the worm had
+been out.
+
+`CSandworm::CreateCollisionActorManager` appends the ids of the worm's 15 joints to a 15-byte array
+and never resets their count; retail calls it once. A resume rebuilds the room and puts the worm's
+plain fields back, the count of 15 with them, but not its collision actors. On its first tick the
+worm made them again and wrote the ids past the array, over the pointer to the new actors, and the
+next line read through it. The count now starts at 0 there. Save states go through the same code.
+
+PC, flat: the crash came 4 s after the resume, and is gone with the fix, also with the state that
+crashed. Then all 15 fights of the menu, each saved and resumed twice about half a minute apart: no
+other crash, and the bosses came back with the health they had. The Boost Guardian resumed in its
+ball form can sink through the floor; it was back in the fight about 9 s later. No other class in
+the source appends to an array with a saved count that is never reset. `ctest -L port` 79/79.
+The player confirmed it in the headset.
+
 ## "Skip cutscene?" at the Prime 1 port's size and distance; camera and pose blends (2026-12-22)
 
 Asked by the player: in the headset the box looked bigger and farther away than the Prime 1 port's.
