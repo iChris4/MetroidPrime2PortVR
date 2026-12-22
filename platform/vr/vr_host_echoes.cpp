@@ -19,6 +19,7 @@
 
 #include "debug_ui/debug_ui_internal.h"
 #include "port_boss_fight.h"
+#include "port_cheats.h"
 #include "port_debug.h"
 #include "port_logfile.h"
 #include "port_overlay.h"
@@ -35,6 +36,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <span>
 #include <vector>
 
 namespace PortDebug {
@@ -242,6 +244,74 @@ void SetPortalTransition(int mode) { PortOverlay::SetPortalTransition(mode); }
 // The Metroid Prime port's draw tags (a debug overlay of draw names) have no counterpart here.
 bool DrawTags() { return sDrawTags; }
 void SetDrawTags(bool on) { sDrawTags = on; }
+
+namespace {
+template < unsigned Kind >
+constexpr PortCheats::Switch InfiniteAmmoRow(const char* name) {
+  return {name, "", "", [] { return PortOverlay::InfiniteAmmo(Kind); },
+          [](bool on) { PortOverlay::SetInfiniteAmmo(Kind, on); }};
+}
+
+// CHEATS' rows, their ids the places in this list. God mode is INVULNERABLE on the first page.
+constexpr uint32_t kBeamAmmoRows = 2; // the first ones
+std::span< const PortCheats::Switch > CheatRows() {
+  using PortCheats::Cheat;
+  static const PortCheats::Switch kRows[] = {
+      InfiniteAmmoRow< PortOverlay::kInfAmmoLight >("Infinite Light Ammo"),
+      InfiniteAmmoRow< PortOverlay::kInfAmmoDark >("Infinite Dark Ammo"),
+      InfiniteAmmoRow< PortOverlay::kInfAmmoMissile >("Infinite Missiles"),
+      InfiniteAmmoRow< PortOverlay::kInfAmmoPowerBomb >("Infinite Power Bombs"),
+      PortCheats::Get(Cheat::NoDarkAetherDamage),
+      PortCheats::Get(Cheat::UnlockBeamDoors),
+      PortCheats::Get(Cheat::StackBeams),
+      PortCheats::Get(Cheat::StackBeamsSkipDark),
+      PortCheats::Get(Cheat::MoonJump),
+      PortCheats::Get(Cheat::BoostAnywhere),
+      PortCheats::Get(Cheat::BoostSteer),
+      PortCheats::Get(Cheat::PhazonShot),
+  };
+  return kRows;
+}
+} // namespace
+
+void AddCheats(PortVr::VrMenu::View& view) {
+  const std::span< const PortCheats::Switch > rows = CheatRows();
+  for (uint32_t i = 0; i < rows.size(); ++i) {
+    const PortCheats::Switch& row = rows[i];
+    if (PortMenuEntry::Blocked(row)) {
+      view.cheats.push_back({i, row.name, false, "ORIGINAL EXPERIENCE"});
+    } else if (i < kBeamAmmoRows && PortOverlay::InfiniteBeamAmmo()) {
+      // The saved enhancement gives both whatever the cheat says.
+      view.cheats.push_back({i, row.name, true, "SET IN ENHANCEMENTS"});
+    } else {
+      view.cheats.push_back({i, row.name, row.get()});
+    }
+  }
+  const CPlayerState* ps = StateManager() != nullptr ? PortCheats::PlayerInGame() : nullptr;
+  if (ps == nullptr) {
+    return;
+  }
+  const auto add = [ps](std::vector< PortVr::VrMenu::CheatEntry >& list, std::span< const PortCheats::Item > items) {
+    for (const PortCheats::Item& item : items) {
+      list.push_back({static_cast< uint32_t >(item.type), item.name, ps->HasPowerUp(item.type)});
+    }
+  };
+  add(view.upgrades, PortCheats::Abilities());
+  add(view.keys, PortCheats::Keys());
+}
+
+void SetCheat(uint32_t id, bool on) {
+  if (id < CheatRows().size()) {
+    CheatRows()[id].set(on);
+  }
+}
+
+void SetCheatItem(uint32_t type, bool owned) {
+  if (CPlayerState* ps = StateManager() != nullptr ? PortCheats::PlayerInGame() : nullptr) {
+    const int count = owned ? 1 : 0;
+    PortCheats::GrantItem(*ps, static_cast< CPlayerState::EItemType >(type), count, count);
+  }
+}
 
 // The overlay's room lists (PortOverlay::SetGameState copies them from the live world every
 // update, on this thread): real rooms only, cutscene stages left out, a room whose map has not

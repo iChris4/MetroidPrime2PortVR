@@ -80,6 +80,13 @@ void SetPortalTransition(int mode);
 bool DrawTags();
 void SetDrawTags(bool on);
 
+// The DEBUG tab's CHEATS page: the F1 overlay's cheats (port_cheats.h) with a row per kind of
+// infinite ammo, and while a game runs the upgrades and temple keys to give or take. SetCheat
+// takes a row's id.
+void AddCheats(PortVr::VrMenu::View& view);
+void SetCheat(uint32_t id, bool on);
+void SetCheatItem(uint32_t type, bool owned);
+
 // The DEBUG tab's TELEPORT pages: the F1 overlay's Teleport block (the Cheats page). The lists
 // are its room lists (named once an area's name table loads, Light or Dark Aether once its map
 // does) and the card's named worlds; the requests are the same PortWarp ones.

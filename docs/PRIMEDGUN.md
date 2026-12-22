@@ -1,3 +1,26 @@
+## The headset menu's DEBUG tab gets a CHEATS page (2026-12-22)
+
+Asked by the player: cheats such as unlimited Light and Dark Ammo were only on the desktop's F1
+overlay. DEBUG's second page is now CHEATS, before TELEPORT: infinite Light Ammo, Dark Ammo,
+Missiles and Power Bombs (a row each), no Dark Aether damage, unlock beam doors, stack beams and
+leave out Dark Beam, moon jump, boost anywhere, steer while boosting, Phazon shot. Its last two
+rows open lists that give or take the upgrades and the temple keys one by one. Invulnerable, full
+health and grant everything stay on the first page.
+
+- `vr_menu.h` (the same change in both games): `View::cheats`, `upgrades` and `keys` hold the rows,
+  the game fills them, and `Actions::SetCheat` / `SetItem` carry the clicks. TELEPORT is page 3, and
+  the upgrade and key lists come before the worlds and rooms.
+- `vr_host_echoes.cpp`: the rows are `PortCheats`' switches (port_cheats.h) with four of their own
+  for the ammo, which F1 has as a box per counter. Beam doors and stacked beams are saved settings,
+  as on F1; the others last the session.
+- A row that something else decides says so and takes no click: ORIGINAL EXPERIENCE holds off the
+  cheats it holds off on F1, and Enhancements > Infinite Light and Dark Ammo (saved) keeps both
+  beams' rows on.
+
+Left on F1: the ammo and Energy Tank counts, the ammo costs and the Boost Ball multipliers.
+PC and Quest builds; `ctest -L port` 79/79 (`TestCheats` is new); the player confirmed it in the
+headset.
+
 ## The Seeker aims with the cannon when cannon targeting is off (2026-12-22)
 
 Reported by the player: with VR aiming the Seeker's crosshair stayed in the middle of the view, so

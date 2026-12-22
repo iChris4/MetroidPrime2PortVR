@@ -155,6 +155,14 @@ public:
     }
     void SetDrawTags(bool on) override { PortVrHost::SetDrawTags(on); }
 
+    // DEBUG's CHEATS page: the F1 overlay's Cheats page. Unlock beam doors and the stacked
+    // beams are settings, the other switches last the session.
+    void SetCheat(uint32_t id, bool on) override {
+        PortVrHost::SetCheat(id, on);
+        m_save = true;
+    }
+    void SetItem(uint32_t type, bool owned) override { PortVrHost::SetCheatItem(type, owned); }
+
     // DEBUG's TELEPORT pages: the F1 overlay's Teleport block.
     void CycleArea(int direction) override { PortVrHost::TeleportCycleArea(direction); }
     void CycleWorld(int direction) override { PortVrHost::TeleportCycleWorld(direction); }
@@ -340,6 +348,7 @@ VrMenu::View BuildView(Menu& menu, const PortVrSettings& settings, double now) {
     view.dimensions = true;
     // Only DEBUG shows the lists, and they are a few dozen names to copy.
     if (menu.state.tab == VrMenu::kDebugTab) {
+        PortVrHost::AddCheats(view);
         PortVrHost::AddTeleportPlaces(view);
         view.no_twin_room = menu.actions.NoTwinRoom();
     }
