@@ -138,6 +138,10 @@ public:
   void SetCommandFilters(const rstl::reserved_vector< bool, kC_Count >& enabled) {
     mCommandEnabled = enabled;
   }
+#ifdef TARGET_PC
+  // Whether the room's control hints leave the command to the player.
+  bool PortCommandEnabled(ECommands command) const { return mCommandEnabled[command]; }
+#endif
   void ResetCommandOverrides();
   void SetControlScheme(int scheme) { mControlScheme = scheme; }
   EFunctionList GetMapping(ECommands command) const;

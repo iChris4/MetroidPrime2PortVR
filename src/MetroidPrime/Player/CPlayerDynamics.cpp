@@ -96,6 +96,9 @@ struct SDodge {
   CVector3f right = CVector3f(1.f, 0.f, 0.f);
   CVector3f forward = CVector3f(0.f, 1.f, 0.f);
   bool orbitDash = false;
+  // PortVr: that dash came from a flick of the off hand's controller (vr/vr_dodge_flick.h). It asks
+  // for nothing but a dodge, so the stick's side counts also when it is pushed further forward.
+  bool flick = false;
 };
 static SDodge& PlayerDodge(int player) {
   static SDodge sDodge[4];
@@ -389,7 +392,7 @@ void CPlayer::ComputeDash(const CFinalInput& input, float dt, CStateManager& mgr
     SDodge& playerDodge = PlayerDodge(mPlayerIndex);
     const bool dodge = playerDodge.orbitDash && !mSlidingOnWall && !mHitWallDuringMove &&
                        mOrbitState == kOS_OrbitObject &&
-                       CMath::AbsF(strafeInput) >= CMath::AbsF(forwardInput) &&
+                       (playerDodge.flick || CMath::AbsF(strafeInput) >= CMath::AbsF(forwardInput)) &&
                        CMath::AbsF(strafeInput) > GetTweakPlayer()->GetDashStrafeInputThreshold();
     playerDodge.orbitDash = false;
     if (dodge || SidewaysDashAllowed(strafeInput, forwardInput, input, mgr)) {
@@ -497,9 +500,15 @@ void CPlayer::ComputeMovement(const CFinalInput& input, CStateManager& mgr, floa
                           mControlMapper.GetAnalogInput(CControlMapper::kC_Backward, input);
     CVector3f right = GetTransform().GetRight();
     right.SetZ(0.f);
-    if (CMath::AbsF(strafe) >= CMath::AbsF(forward) &&
-        CMath::AbsF(strafe) > GetTweakPlayer()->GetDashStrafeInputThreshold() &&
-        right.CanBeNormalized() && PortTouch::TakeDodgeRequest(mPlayerIndex)) {
+    const bool sideways = CMath::AbsF(strafe) > GetTweakPlayer()->GetDashStrafeInputThreshold();
+    // PortVr: a flick of the off hand's controller while locked on, unless a control hint holds the
+    // jump (one that holds the strafe leaves no stick here) or a player hint does, as in JumpInput.
+    dodge.flick = lockedOn && sideways && right.CanBeNormalized() && mgr.GetPlayer(0) == this &&
+                  !mgr.IsMultiplayer() && ShouldSampleFailsafe(mgr) &&
+                  mControlMapper.PortCommandEnabled(CControlMapper::kC_JumpOrBoost) &&
+                  PortVr::VrTakeDodgeFlick();
+    if (dodge.flick || (CMath::AbsF(strafe) >= CMath::AbsF(forward) && sideways &&
+                        right.CanBeNormalized() && PortTouch::TakeDodgeRequest(mPlayerIndex))) {
       SetMoveState(NPlayer::kMS_Jump, mgr);
       if (lockedOn) {
         dodge.orbitDash = true;

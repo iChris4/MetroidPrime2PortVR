@@ -1,3 +1,39 @@
+## Dodging with a flick of the off hand's controller while locked on (2026-12-22)
+
+Asked by the player: locked on, flick the left controller to dodge, with a VR menu option. CONTROL
+page 1 gets LOCK-ON DODGE FLICK after MORPH BALL JUMP, on by default; F1 > VR and both launchers
+have it too (`vr_dodge_flick`), and RESET CONTROLLER and the launchers' Reset Controller put it
+back.
+
+A flick in any direction makes the game's own sideways dash, the one a jump tapped while strafing
+makes, to the side the stick is pushed. In the first version the flick's own direction picked the
+side; the player tried it in the headset, found it not precise enough and asked for this one. The
+game's limits stay: locked on to a target, on the ground, not against a wall, the stick to a side
+past the dash's threshold (at rest or straight ahead nothing happens). Unlike the jump's dash, the
+stick may be pushed further forward than to the side. A flick counts for 0.2 s, for the stick to get
+there or for Samus to land. It reads the hand without the cannon, so the right one for a left-handed
+player. It does nothing while the VR menu or the quick panel is open, with the hand at the head (the
+visor gesture), or locked on to a grapple point.
+
+`platform/include/vr/vr_dodge_flick.h` (the same code in both games) finds the flick in the
+controller's own angular velocity: its nose turning at 5 rad/s, whichever way; rolling the wrist
+does not count. In that first test, on a limit of 6, the flicks that counted turned at 6.0 to 10,
+those that did not at 5.1 to 5.8, and the hand's way back at up to 4.8. The swing back must not
+dodge again: nothing counts for 0.5 s, and then the hand has to settle first. The log has each flick
+with its speed and the stick ("[vr] dodge flick: ..."), one that found no dash to make ("not used")
+and a swing that came close ("no dodge").
+
+`CPlayer::ComputeMovement` takes the request (`PortVr::VrTakeDodgeFlick`) beside the Dodge action's,
+for player 1 outside multiplayer, and not while the room's control hints hold the jump or the
+strafe. The Rezbit virus stops it too. New console command: `dodge flick`, the same request without
+a headset. The replies of `dodge` and `target` had no line end, so a script waiting for `=> ok` on
+its own line never saw it; fixed.
+
+PC, flat, locked on to a frozen Jump Guardian: it dashed to the stick's side, left, right and
+forward-left, also with the stick pushed just after the flick; with the stick at rest or straight
+ahead, or without a lock, nothing. `port_vr_dodge_flick_tests` covers the detector. `ctest -L port`
+80/80. The player confirmed this version in the headset.
+
 ## Resuming the Bomb Guardian fight no longer crashes (2026-12-22)
 
 Reported by the player: resuming a game from the title crashed on the Quest, twice in a row. The

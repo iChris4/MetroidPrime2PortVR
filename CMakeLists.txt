@@ -1263,7 +1263,7 @@ if(AURORA_SDL3_TARGET)
         mp_port_test(port_vr_${t}_tests SOURCES tests/port_vr_${t}.cpp
             INCLUDES platform/include extern/aurora/include extern/aurora/lib)
     endforeach()
-    foreach(t wrist_visor controller_layout smooth_turn hand_controller ball_jump)
+    foreach(t wrist_visor controller_layout smooth_turn hand_controller ball_jump dodge_flick)
         mp_port_test(port_vr_${t}_tests SOURCES tests/port_vr_${t}.cpp INCLUDES platform/include)
     endforeach()
     mp_port_test(port_vr_policy_tests SOURCES tests/port_vr_policy.cpp platform/vr/prime_vr_policy.cpp

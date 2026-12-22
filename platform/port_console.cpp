@@ -45,6 +45,7 @@
 #include "port_prompts.h"
 #include "port_video.h"
 #include "port_warp.h"
+#include "vr/vr_pad.h"
 #ifdef MP_PORT_COVERAGE
 #include "port_coverage.h"
 #endif
@@ -2502,11 +2503,21 @@ void CmdGameEvent(CStateManager& mgr, const Args& args, std::string& out) {
 }
 
 // As the Dodge action's press: the player takes it within 120 ms, on the ground while strafing
-// (hold one with `press sx:<n>`).
-void CmdDodge(CStateManager&, const Args&, std::string& out) {
+// (hold one with `stick 127 0 0`). `dodge flick` is the VR controllers' (vr/vr_dodge_flick.h), which
+// needs a lock-on too.
+void CmdDodge(CStateManager&, const Args& args, std::string& out) {
+  if (args.size() > 1) {
+    if (args.size() != 2 || args[1] != "flick") {
+      Usage();
+      return;
+    }
+    PortVr::VrRequestDodgeFlick();
+    out = "dodge flick requested\n";
+    return;
+  }
   PortTouch::RequestDodge();
-  out = PortOverlay::OriginalExperience() ? "dodge requested (off under original experience)"
-                                          : "dodge requested";
+  out = PortOverlay::OriginalExperience() ? "dodge requested (off under original experience)\n"
+                                          : "dodge requested\n";
 }
 
 // As a Next/Previous target press: while locked on, the lock moves to the next visible target
@@ -2518,8 +2529,8 @@ void CmdTarget(CStateManager&, const Args& args, std::string& out) {
     return;
   }
   PortTouch::RequestTargetCycle(dir == "next" ? 1 : -1);
-  out = PortOverlay::OriginalExperience() ? "target cycle requested (off under original experience)"
-                                          : "target cycle requested";
+  out = PortOverlay::OriginalExperience() ? "target cycle requested (off under original experience)\n"
+                                          : "target cycle requested\n";
 }
 
 void CmdSpringBall(CStateManager&, const Args& args, std::string& out) {
@@ -6277,7 +6288,7 @@ const CommandSpec kCommands[] = {
     {"lockon", CmdLockOn,
       "lockon <0|1>                toggle lock-on: an L press latches until the next press\n"},
     {"dodge", CmdDodge,
-      "dodge                      a Dodge press (sideways dash, locked on or not; needs a strafe held)\n"},
+      "dodge [flick]              a Dodge press (sideways dash, locked on or not), or the VR controllers' flick (locked on only); needs a strafe held\n"},
     {"target", CmdTarget,
       "target next|prev           a Next/Previous target press (moves the lock while locked on)\n"},
     {"spidertoggle", CmdSpiderToggle,
