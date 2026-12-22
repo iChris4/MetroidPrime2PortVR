@@ -2370,10 +2370,12 @@ void CPlayerGun::UpdateSeeker(float dt, CStateManager& mgr) {
   CPlayer* player = GetPlayer(mgr);
   CPlayerState* playerState = player->GetPlayerState();
 #ifdef TARGET_PC
+  // PortVr: the Seeker aims with the tracked cannon, as its missiles fly, whatever CANNON TARGETING
+  // says: that setting picks what lock-on and grapple aim with (the cannon, or the head). With it
+  // off the Seeker aimed from the head, its crosshair stuck in the middle of the view.
   CVector3f vrOrigin = player->GetEyePosition();
   CVector3f vrDirection = player->GetTransform().GetForward();
   const bool vrSeeker = player == mgr.GetPlayer(0) && PortVr::VrImmersive() &&
-      PortVr::GetVrSettings().CannonTargetingForVisor(false) &&
       !player->GetCameraManager()->IsInCinematicCamera() &&
       PortVr::VrCannonAim(*player, player->GetCameraManager()->GetCurrentCameraTransform(mgr, false),
                           vrOrigin, vrDirection);

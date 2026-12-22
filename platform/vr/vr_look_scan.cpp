@@ -408,21 +408,21 @@ void VrLookTargetUpdate(CStateManager& mgr, const CPlayer& player) noexcept {
     }
 }
 
-bool VrCannonTargetPoint(const CStateManager& mgr, CVector3f& point) noexcept {
+bool VrCannonTargetPoint(const CStateManager& mgr, CVector3f& point, bool seeker) noexcept {
     const PortVrSettings settings = GetVrSettings();
     const CPlayer& player = *mgr.GetPlayer(0);
     const bool scanVisor = mgr.GetPlayerState(0)->GetCurrentVisor() == CPlayerState::kPV_Scan;
     if (!VrImmersive() || player.GetMorphballTransitionState() != CPlayer::kMS_Unmorphed) {
         return false;
     }
-    // The tracked cannon's ray with cannon targeting on. Without a tracked
-    // cannon (a gamepad), the ray the cannon was turned along by a lock or R's
-    // free aim: the level view would put the crosshair straight ahead of the
-    // body rather than where the shots go.
+    // The tracked cannon's ray with cannon targeting on, and always for the
+    // Seeker. Without a tracked cannon (a gamepad), the ray the cannon was
+    // turned along by a lock or R's free aim: the level view would put the
+    // crosshair straight ahead of the body rather than where the shots go.
     CVector3f origin;
     CVector3f direction;
     const bool cannon =
-        settings.CannonTargetingForVisor(scanVisor) &&
+        ((seeker && !scanVisor) || settings.CannonTargetingForVisor(scanVisor)) &&
         VrCannonAim(player, mgr.GetCameraManager(0)->GetCurrentCameraTransform(mgr, false), origin, direction);
     if (!cannon && (scanVisor || !VrPadAimRay(mgr, origin, direction))) {
         return false;

@@ -287,8 +287,9 @@ CTransform4f VrWeaponModelTransform(const CTransform4f& pose) noexcept;
 // advancing model smoothing. False when the controller is not tracked.
 bool VrCannonAim(const CPlayer& player, const CTransform4f& cameraXf,
                  CVector3f& origin, CVector3f& direction) noexcept;
-// Idle reticle on the cannon ray's first world hit, or its maximum reach.
-bool VrCannonTargetPoint(const CStateManager& mgr, CVector3f& point) noexcept;
+// Idle reticle on the cannon ray's first world hit, or its maximum reach. seeker: the Seeker's
+// crosshair, on the tracked cannon's ray even with cannon targeting off.
+bool VrCannonTargetPoint(const CStateManager& mgr, CVector3f& point, bool seeker = false) noexcept;
 // The body turned at once (the snap turn): the next VrCannonTransform places
 // the cannon without easing from the old facing, as PrimedGun's snap turn
 // dropped its cannon smoothing.

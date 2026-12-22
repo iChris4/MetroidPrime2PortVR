@@ -1,3 +1,17 @@
+## The Seeker aims with the cannon when cannon targeting is off (2026-12-22)
+
+Reported by the player: with VR aiming the Seeker's crosshair stayed in the middle of the view, so
+it could not be aimed. Nobbie's tracked-cannon Seeker (`cbf08068c`) ran only with CANNON TARGETING
+on (`CannonTargetingForVisor`), and the player plays with it off (`vr_cannon_targeting=0`): the
+acquisition then used the retail screen-centre circle, from the head, and the crosshair the
+head's centre point. That setting picks what lock-on and grapple aim with (the cannon, or the
+head with look to lock-on); the Seeker is the cannon's weapon, its missiles fly from it.
+
+Fix: `CPlayerGun::UpdateSeeker` aims along the tracked cannon whenever it is tracked, and the
+Seeker's crosshair (`DrawNextLockOnGroup`) asks `VrCannonTargetPoint` for the cannon's ray with
+`seeker` set, which skips the setting. Lock-on and grapple still follow it, and so does the
+combat crosshair. PC build, `ctest -L port` 79/79; the player confirmed it in the headset.
+
 ## The player's Quadraxis, Emperor Ing and Dark Samus fights; list 19762 rows (2026-12-22)
 
 With the two fixes below, the player resumed the Quadraxis snapshot, then started Quadraxis,

@@ -2409,7 +2409,9 @@ void CCompoundTargetReticle::DrawNextLockOnGroup(const CMatrix3f& rotation,
       CMatrix3f portRotation = rotation;
       float portScale = 1.f;
       CVector3f cannonPoint;
-      if (mPlayerIndex == 0 && PortVr::VrCannonTargetPoint(mgr, cannonPoint)) {
+      // The Seeker's crosshair is on the cannon's ray whatever CANNON TARGETING says, as its
+      // acquisition is (CPlayerGun::UpdateSeeker).
+      if (mPlayerIndex == 0 && PortVr::VrCannonTargetPoint(mgr, cannonPoint, true)) {
         const CTransform4f camera = mgr.GetCameraManager(0)->GetCurrentCameraTransform(mgr, true);
         const CVector3f head = PortVr::VrHeadViewTransform(camera).GetTranslation();
         const float idleDistance = (portTarget - head).Magnitude();
