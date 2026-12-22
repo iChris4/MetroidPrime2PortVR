@@ -90,6 +90,11 @@ public:
   const CVector3f& GetForceField() const { return mForceField; }
   const CDamageInfo& GetDamageInfo() const { return mDamageInfo; }
   const rstl::list< CObjectTracker >& GetInhabitants() const { return mInhabitants; }
+#ifdef TARGET_PC
+  // Port: the debug menu's boss fights fire a trigger's Entered connections, then switch the
+  // trigger off as AddInhabitant does when it deactivates on entry (platform/port_boss_fight.cpp).
+  bool PortDeactivatesOnEntered() const { return mDeactivateOnEntered; }
+#endif
 
 protected:
   rstl::list< CObjectTracker > mInhabitants;

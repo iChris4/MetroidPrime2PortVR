@@ -1,3 +1,49 @@
+## A resumed Quadraxis no longer crashes (2026-12-22)
+
+Reported by the player: resuming the Quadraxis fight on the Quest crashed, twice. Both runs died in
+the first Think after the room state was restored: `CDigitalGuardian::SetNormalAttackMode` ->
+`x3A44_` -> `CCollisionActor::SetDamageVulnerability` freed a garbage pointer
+(0xffffffff42800000). The boss keeps its knee collider ids in `u16 xFBC_[4]`, not TUniqueId, so the
+schema calls them `pod` and the resume copied them as numbers; in the rebuilt room those numbers
+named other objects, and `x3A44_` cast one to a collision actor. The FSM, restored mid-fight, made
+that call before the first Think built the boss's colliders. The same holds for its knee armour
+(`xFB0_`..`xFB6_`), root and toe colliders (`x1080_`, `x1078_`) and Emperor Ing stage 3's
+`mX8c0_`, `x8c2_`..`x8c8_`, `mBeamId` and `mShockWaveId` (its Delete message deletes `mX8c0_`).
+No other u16 field in either game holds an id; MP1's are all sounds.
+
+Fix: `SavedField` (platform/port_savestate_fields.cpp) leaves those fields out, so the rebuilt boss
+keeps its own ids, as `GetUid` does for a TUniqueId of an unsaved object. The class's field list
+changes its block fingerprint, so a snapshot written before skips those two classes' own fields
+(their base classes still apply). PC (flat), the Quest's crashing snapshot: it crashed the same way
+before the fix; after it the fight resumed, Quadraxis attacking (`ProjectileAttack`), world drawn,
+no crash after 45 s. The player confirmed it in the headset (the resumed fight).
+`ctest -L port` 79/79.
+
+## A boss fight's start trigger switches off as on entry (2026-12-22)
+
+Reported by the player: Quadraxis from DEBUG > TELEPORT > BOSS FIGHTS turned the world white a few
+seconds into the fight, only the HUD drawn on it; the Spider Guardian's intro had played twice. The
+menu fires the room's start trigger (its Entered connections), but a trigger that deactivates on
+entry also switches itself off (`CScriptTrigger::AddInhabitant`), and the fired one stayed on.
+Walking into it again started the intro a second time. Quadraxis' trigger 003500e9 covers the arena
+(60 x 41 x 38 each way around 74.5 24.6 -4.9) and the intro leaves Samus just outside it (y 78.2,
+its edge at 65.5), so the first steps toward the boss after the intro fired it: White Flash
+0035025b, Camera Blur 0035025c and Disable Controls 00350255 went on and the intro layer (4) loaded
+again, but the counter those wait on (0035025d, max 2) was already full, so nothing turned them
+off. The player's resume snapshot showed it: counter 2, the stage-2 layer in, the intro layer back
+with its sequence timer at 0 and not running. The headset was not the cause: a flat PC run did the
+same once Samus walked forward (the first PC check stood still after the intro).
+
+Clue for next time: a world stuck white under the HUD, with an `EFB copy read-back` every frame in
+the log, is a camera filter and a non-persistent blur left on.
+
+Fix: after firing a trigger's Entered state, `Fire` (platform/port_boss_fight.cpp) delivers
+Deactivate to the trigger when it deactivates on entry (`PortDeactivatesOnEntered`), as the trigger
+does. PC (flat), from the menu: Quadraxis' trigger off, after the intro Samus walked from y 72 to
+y 21, world drawn, no more read-backs, fight layers 2949 (intro layer off); Spider Guardian:
+00140485 and 001402b5 off. The player confirmed it in the headset (Quadraxis).
+`ctest -L port` 79/79.
+
 ## The player's boss fights from the debug menu; list 19622 rows (2026-12-21)
 
 The player started fights from DEBUG > TELEPORT > BOSS FIGHTS: Alpha Splinter, Bomb Guardian, Dark

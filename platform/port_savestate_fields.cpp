@@ -889,6 +889,18 @@ bool SavedField(const PortSchemaClass& cls, const PortSchemaField& f) {
   if (std::strcmp(cls.name, "CScriptSound") == 0) {
     return !Named(f.name, {"mSoundModifierAttached", "mProcessedThisFrame"});
   }
+  // Ids two bosses keep in plain u16 fields, not TUniqueId ones, so the schema copies them as
+  // numbers, which in the rebuilt room name other objects or none. Each names an object the boss
+  // makes itself (knee armour, collision actors, a beam, a shock wave, a spawned helper) or finds
+  // through its connections when its area loads, so the rebuilt boss already holds the right ones,
+  // as GetUid keeps for a TUniqueId of an unsaved object. A resumed Quadraxis crashed: its first
+  // Think gave a damage vulnerability to the object its saved knee collider id named (2026-12-22).
+  if (std::strcmp(cls.name, "CDigitalGuardian") == 0) {
+    return !Named(f.name, {"xFB0_", "xFB2_", "xFB4_", "xFB6_", "x1080_", "xFBC_", "x1078_"});
+  }
+  if (std::strcmp(cls.name, "CEmperorIngStage3") == 0) {
+    return !Named(f.name, {"mX8c0_", "x8c2_", "x8c4_", "x8c6_", "x8c8_", "mBeamId", "mShockWaveId"});
+  }
   // Music, layers and world teleports act on the engine or the world, not the room: their own
   // state follows the world's (layer and music blocks), not these fields.
   if (Named(cls.name, {"CScriptRoomAcoustics", "CScriptPlayerActor", "CScriptStreamedMusic", "CScriptRsfAudio",

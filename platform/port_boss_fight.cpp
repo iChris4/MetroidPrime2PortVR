@@ -27,6 +27,8 @@
 #include "MetroidPrime/Player/CGameState.hpp"
 #include "MetroidPrime/Player/CPlayer.hpp"
 #include "MetroidPrime/Player/CWorldState.hpp"
+#include "MetroidPrime/ScriptObjects/CScriptTrigger.hpp"
+#include "MetroidPrime/TCastTo.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -267,6 +269,19 @@ public:
     }
     ent->SendScriptMsgs(static_cast< EScriptObjectState >(state), m_mgr);
     PortLog::Write("[bossfight] %s: fired state %08x of %08x\n", FightName(), state, editorId);
+    // A trigger that deactivates on entry switches itself off when Samus walks in
+    // (CScriptTrigger::AddInhabitant); fired from here it stayed on, and walking into it later
+    // started the fight's intro again. Quadraxis: its trigger covers the arena, the second start's
+    // counter was already full, so its white flash, blur and disabled controls stayed on.
+    if (state == kSS_Entered) {
+      CScriptTrigger* trigger = TCastToPtr< CScriptTrigger >(ent);
+      if (trigger != nullptr && trigger->GetActive() && trigger->PortDeactivatesOnEntered()) {
+        m_mgr.DeliverScriptMsg(
+            CScriptMsg(trigger->GetUniqueId(), trigger->GetUniqueId(), kSM_Deactivate));
+        PortLog::Write("[bossfight] %s: trigger %08x deactivated, as on entry\n", FightName(),
+                       editorId);
+      }
+    }
   }
   void Send(uint32_t editorId, uint32_t message) override {
     CEntity* ent = FindScript(m_mgr, editorId);
