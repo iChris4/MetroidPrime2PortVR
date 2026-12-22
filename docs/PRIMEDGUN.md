@@ -1,3 +1,39 @@
+## "Skip cutscene?" at the Prime 1 port's size and distance (2026-12-22)
+
+Asked by the player: in the headset the box looked bigger and farther away than the Prime 1 port's.
+`CInGameGuiManager::Draw` had its call in the branch the PC and Quest builds leave out, so only
+`DrawLate` (main.cpp) drew it, over the finished frame and on the world's route. `Draw` now has it
+beside the message box, and `port_skip_prompt.cpp` puts it on that box's screen in the immersive
+view (2 m wide at 1.5 m, `vr_screen_*`), held where the head faced when it came up, 0.12 of the
+picture over the bottom edge. This game's frame is also bigger than Prime 1's, so with the headset
+running the box draws at 0.62, not 0.75: flat, its text, bracket and button then measure within 4%
+of Prime 1's. The desktop's box is as it was. The console's `gameui` test box draws in the same
+place again.
+
+PC, flat: in Quadraxis' intro A brought the box up and it left after 3 s. `ctest -L port` 79/79. The
+player confirmed it in the headset.
+
+## A skips cutscenes on the headset's controllers; Skippable cutscenes in the VR menu (2026-12-22)
+
+Asked by the player: skipping a cutscene took Y (Start) twice, while the "Skip cutscene?" prompt
+shows A. A counts in the port's own rule (Skippable cutscenes, `skip_cinematics`), which is off by
+default; off, retail's rule applies, Start alone and only in a cutscene the player has seen.
+`CMFGame`'s retail rule now takes A too while the headset controllers have port 0
+(`VrPadOwnsPort0`): one A shows the prompt, a second within its 3 s skips. A has the port rule's
+limits: not in a cutscene's first half second, nor when the scene itself waits on A (a dialog's
+page). Y still does both. Without the headset controllers nothing changes. Prime 1 takes A already.
+
+Then, also asked: CONFIG > SKIPPABLE CUTSCENES, the last page, under PORTAL TRANSITION. It is F1's
+setting (`skip_cinematics`, saved with the others): on, a cutscene can also be skipped the first
+time it plays. RESET CONFIG leaves it alone, and Original experience holds it off, as it does the
+portal transition (`View::original_experience`, `portal_transition_forced` before).
+
+PC, flat, a temporary build with the controllers' check forced on: in the Jump Guardian's intro one
+A alone changed nothing, A twice skipped it; with the check off A twice did nothing and Start twice
+skipped it. In Amorbis' intro, not seen on that save, Start twice did nothing with the setting off
+and A twice skipped it with the setting on. `ctest -L port` 79/79. The player reported it working in
+the headset.
+
 ## The headset menu's DEBUG tab gets a CHEATS page (2026-12-22)
 
 Asked by the player: cheats such as unlimited Light and Dark Ammo were only on the desktop's F1

@@ -65,6 +65,7 @@ public:
   void SetLogFile(bool on) override { log = on ? 1 : 0; }
   void SetQuickResume(bool on) override { quickResume = on ? 1 : 0; }
   void SetPortalTransition(int mode) override { portal = mode; }
+  void SetSkippableCutscenes(bool on) override { skippable = on ? 1 : 0; }
   void SetDrawTags(bool on) override { tags = on ? 1 : 0; }
   void CycleArea(int direction) override { areaSteps += direction; }
   void CycleWorld(int direction) override { worldSteps += direction; }
@@ -99,6 +100,7 @@ public:
   int tags = -1;
   int quickResume = -1;
   int portal = -1;
+  int skippable = -1;
   int areaSteps = 0;
   int worldSteps = 0;
   int crossed = 0;
@@ -546,9 +548,9 @@ void TestConfig() {
   Check(v.floating_hud && BuildRows(s, v, pc)[11].label == std::string("FLOATING HUD") &&
             BuildRows(s, v, pc)[11].value == "ON",
         "floating HUD switch");
-  // Page 3: crosshair, tracked arm, portal transition and reset.
+  // Page 3: crosshair, tracked arm, portal transition, skippable cutscenes and reset.
   Click(s, v, pc, kNextX, kPageY, now, actions);
-  Check(s.port_page == 2 && ItemCount(s, pc) == 4, "config page 3");
+  Check(s.port_page == 2 && ItemCount(s, pc) == 5, "config page 3");
   Check(v.crosshair && BuildRows(s, v, pc)[0].label == std::string("CROSSHAIR") &&
             BuildRows(s, v, pc)[0].value == "ON",
         "the crosshair shows by default");
@@ -568,13 +570,32 @@ void TestConfig() {
   Check(BuildRows(s, v, portal)[2].value == "SKIP", "portal transition shows the game's mode");
   Click(s, v, portal, kLabelX, RowY(kPortConfigTab, 2), now, actions);
   Check(actions.portal == 0, "portal transition: skip back to original");
-  portal.portal_transition_forced = true;
+  portal.original_experience = true;
   actions.portal = -1;
   Check(BuildRows(s, v, portal)[2].label == std::string("PORTAL TRANSITION - ORIGINAL EXPERIENCE") &&
             BuildRows(s, v, portal)[2].value == "ORIGINAL",
         "original experience holds the portal transition");
   Click(s, v, portal, kLabelX, RowY(kPortConfigTab, 2), now, actions);
   Check(actions.portal == -1, "a held portal transition takes no click");
+  // SKIPPABLE CUTSCENES: the game's setting too, off by default.
+  Check(BuildRows(s, v, pc)[3].label == std::string("SKIPPABLE CUTSCENES") && BuildRows(s, v, pc)[3].value == "OFF",
+        "skippable cutscenes row, off by default");
+  Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 3), now, actions);
+  Check(actions.skippable == 1, "skippable cutscenes on");
+  View skippable = pc;
+  skippable.skippable_cutscenes = true;
+  Check(BuildRows(s, v, skippable)[3].value == "ON" && ViewKey(s, v, skippable, false) != ViewKey(s, v, pc, false),
+        "skippable cutscenes shows the game's setting");
+  Click(s, v, skippable, kLabelX, RowY(kPortConfigTab, 3), now, actions);
+  Check(actions.skippable == 0, "skippable cutscenes off");
+  skippable.original_experience = true;
+  skippable.skippable_cutscenes = false;
+  actions.skippable = -1;
+  Check(BuildRows(s, v, skippable)[3].label == std::string("SKIPPABLE CUTSCENES - ORIGINAL EXPERIENCE") &&
+            BuildRows(s, v, skippable)[3].value == "OFF",
+        "original experience holds the skippable cutscenes off");
+  Click(s, v, skippable, kLabelX, RowY(kPortConfigTab, 3), now, actions);
+  Check(actions.skippable == -1, "held skippable cutscenes take no click");
   s.tab = kCalibrationTab;
   s.calibration_page = 2;
   for (uint32_t row = 1; row <= 6; ++row) {
@@ -600,9 +621,9 @@ void TestConfig() {
   Adjust(s, v, pc, -1);
   Check(Near(v.offhand_yaw, -180.f), "offhand rotation clamps to its file limit");
   s.tab = kPortConfigTab;
-  Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 3), now, actions);
+  Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 4), now, actions);
   Check(s.reset_confirm == kResetPortConfig && Near(v.render_scale, kVrRenderScaleMax), "reset config armed");
-  Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 3), now, actions);
+  Click(s, v, pc, kLabelX, RowY(kPortConfigTab, 4), now, actions);
   Check(Near(v.render_scale, PortVrSettings{}.render_scale) && v.display_refresh_rate == 0.0f &&
             v.remove_cinematic_bars && v.look_to_lock_on && v.look_to_grapple && !v.look_lock_no_camera_turn &&
             !v.wrist_visor_enabled && Near(v.wrist_pitch, PortVrSettings{}.wrist_pitch) && v.cannon_targeting && v.room_scale && v.message_box_immersive && !v.floating_hud &&

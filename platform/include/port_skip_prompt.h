@@ -8,8 +8,10 @@
 // overlay draws its own "Press [A] to skip".
 namespace PortSkipPrompt {
 // Draws the box while the skip is armed (CInGameGuiManager::Draw, over a playing cutscene, under the
-// pause screen).
+// pause screen). PortVr: in the headset's immersive view, on the message boxes' screen.
 void Draw();
+// The box is up (CInGameGuiManager::PortVrRefreshPausedScreens holds that screen for it).
+bool Shown();
 // main.cpp, after the IOWin draw: draws it if Draw didn't this frame. The game loader's intro text
 // arms the skip too, and no CInGameGuiManager draws there.
 void DrawLate();

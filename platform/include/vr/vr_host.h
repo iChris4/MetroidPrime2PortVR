@@ -73,10 +73,13 @@ void StartLogFile();
 bool QuickResume();
 void SetQuickResume(bool on);
 // The light/dark world portal ride, the overlay's Portal transition (0 original, 1 fast,
-// 2 skip); forced to original while Original experience is on.
+// 2 skip), and its Skippable cutscenes: also those not seen yet. Original experience holds both
+// at the retail game's while it is on.
 int PortalTransition();
-bool PortalTransitionForced();
 void SetPortalTransition(int mode);
+bool SkippableCutscenes();
+void SetSkippableCutscenes(bool on);
+bool OriginalExperience();
 bool DrawTags();
 void SetDrawTags(bool on);
 

@@ -321,7 +321,8 @@ struct View {
     bool log_file = false;
     bool quick_resume = false;
     int portal_transition = 0;             // PortOverlay::PortalTransition: 0 original, 1 fast, 2 skip
-    bool portal_transition_forced = false; // Original experience holds it at original
+    bool skippable_cutscenes = false;      // PortOverlay::SkipCinematics: also those not seen yet
+    bool original_experience = false;      // holds both at the retail game's
     bool draw_tags = true; // PortDebug::DrawTags
     uint32_t eye_width = 0; // per eye at the chosen render scale; 0 without a session
     uint32_t eye_height = 0;
@@ -378,6 +379,8 @@ public:
     virtual void SetQuickResume(bool on) = 0;
     // The light/dark world portal ride (0 original, 1 fast, 2 skip), saved with the game's settings.
     virtual void SetPortalTransition(int mode) = 0;
+    // Whether a cutscene can be skipped the first time it plays, saved with the game's settings.
+    virtual void SetSkippableCutscenes(bool on) = 0;
     // DEBUG's CHEATS page: a switch by its CheatEntry's id; an item given or taken away.
     virtual void SetCheat(uint32_t id, bool on) = 0;
     virtual void SetItem(uint32_t type, bool owned) = 0;
@@ -439,7 +442,8 @@ enum class PortItem : uint8_t {
     OffhandRoll,
     OffhandShoulderHeight,
 
-    PortalTransition, // Echoes: the game's portal_transition, through View and Actions
+    PortalTransition,   // Echoes: the game's portal_transition, through View and Actions
+    SkippableCutscenes, // Echoes: the game's skip_cinematics, the same way
     JoyConHandTracking,
     Reset,
 };
@@ -489,9 +493,10 @@ inline PortList PortItems(const View& view) {
     add(PortItem::FloatingHud);
     add(PortItem::Crosshair);
     add(PortItem::OffhandArm);
-    // PrimedGun Echoes: the ride through a light/dark world portal, a game setting like QUICK
-    // RESUME, on the last page before the reset (which leaves it alone).
+    // PrimedGun Echoes: the ride through a light/dark world portal and the skippable cutscenes,
+    // game settings like QUICK RESUME, on the last page before the reset (which leaves them alone).
     add(PortItem::PortalTransition);
+    add(PortItem::SkippableCutscenes);
 
     if (view.joycons) {
         add(PortItem::JoyConHandTracking);
@@ -990,11 +995,16 @@ inline Row PortRow(const State& s, const PortVrSettings& v, const View& view, Po
     case PortItem::Crosshair:
         return {"CROSSHAIR", OnOff(v.crosshair)};
     case PortItem::PortalTransition:
-        if (view.portal_transition_forced) {
+        if (view.original_experience) {
             return {"PORTAL TRANSITION - ORIGINAL EXPERIENCE", kPortalTransitionTexts[0]};
         }
         return {"PORTAL TRANSITION",
                 kPortalTransitionTexts[static_cast<size_t>(std::clamp(view.portal_transition, 0, 2))]};
+    case PortItem::SkippableCutscenes:
+        if (view.original_experience) {
+            return {"SKIPPABLE CUTSCENES - ORIGINAL EXPERIENCE", OnOff(false)};
+        }
+        return {"SKIPPABLE CUTSCENES", OnOff(view.skippable_cutscenes)};
     case PortItem::OffhandArm:
         return {"OFF-HAND ARM", OnOff(v.offhand_arm)};
     case PortItem::OffhandX:
@@ -2298,8 +2308,13 @@ inline void Activate(State& s, PortVrSettings& v, const View& view, double now, 
             break;
         case PortItem::PortalTransition:
             // ORIGINAL, FAST, SKIP and round; Original experience holds it, so no click then.
-            if (!view.portal_transition_forced) {
+            if (!view.original_experience) {
                 actions.SetPortalTransition((std::clamp(view.portal_transition, 0, 2) + 1) % 3);
+            }
+            break;
+        case PortItem::SkippableCutscenes:
+            if (!view.original_experience) {
+                actions.SetSkippableCutscenes(!view.skippable_cutscenes);
             }
             break;
         case PortItem::JoyConHandTracking:

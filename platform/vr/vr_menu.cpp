@@ -153,6 +153,10 @@ public:
         PortVrHost::SetPortalTransition(mode);
         m_save = true;
     }
+    void SetSkippableCutscenes(bool on) override {
+        PortVrHost::SetSkippableCutscenes(on);
+        m_save = true;
+    }
     void SetDrawTags(bool on) override { PortVrHost::SetDrawTags(on); }
 
     // DEBUG's CHEATS page: the F1 overlay's Cheats page. Unlock beam doors and the stacked
@@ -339,7 +343,8 @@ VrMenu::View BuildView(Menu& menu, const PortVrSettings& settings, double now) {
     view.draw_tags = PortVrHost::DrawTags();
     view.quick_resume = PortVrHost::QuickResume();
     view.portal_transition = PortVrHost::PortalTransition();
-    view.portal_transition_forced = PortVrHost::PortalTransitionForced();
+    view.skippable_cutscenes = PortVrHost::SkippableCutscenes();
+    view.original_experience = PortVrHost::OriginalExperience();
     // The eye size the chosen render scale gives, at once when it changes.
     const OpenXREyeResolution eye = OpenXRGetEyeResolution(settings.render_scale);
     view.eye_width = eye.scaled_width;

@@ -616,6 +616,9 @@ void CInGameGuiManager::Draw(const CStateManager& mgr) const {
   } else if (!mMessageScreen.null()) {
     mMessageScreen->Draw();
   }
+  // Port: the armed cinematic skip's "Skip cutscene?" box, over a playing cutscene (port_skip_prompt.h).
+  PortSkipPrompt::Draw();
+  PortGameUi::Dev::Draw(); // the console's `gameui` test box (port_game_ui.h)
   if (vrLiveWorld && !mPauseScreen.null()) {
     // PortVr: the pause menu and logbook go on the same screen, over every eye's depth reset to the
     // far plane so their 3D models keep their own depth against the live world under the blur.
@@ -632,11 +635,6 @@ void CInGameGuiManager::Draw(const CStateManager& mgr) const {
   if (!mMessageScreen.null()) {
     mMessageScreen->Draw();
   }
-#ifdef TARGET_PC
-  // Port: the armed cinematic skip's "Skip cutscene?" box, over a playing cutscene (port_skip_prompt.h).
-  PortSkipPrompt::Draw();
-  PortGameUi::Dev::Draw(); // the console's `gameui` test box (port_game_ui.h)
-#endif
   if (!mPauseScreen.null()) {
     mPauseScreen->Draw();
   }
@@ -883,11 +881,13 @@ void CInGameGuiManager::PortVrRefreshPausedScreens() {
       (PortVr::VrMessageBoxInView() || PortVr::VrGameMenuInView()) && mDumpedTextures.empty());
   // The held screen (AURORA_STEREO_ROUTE_ANCHORED_SCREEN), unless it floats (vr_floating_hud):
   // placed where the head faces when a box or the morph ball's HUD comes into view, and held while
-  // either stays (read at the next frame's begin). The map is held even with vr_floating_hud.
+  // either stays (read at the next frame's begin). The map is held even with vr_floating_hud. The
+  // "Skip cutscene?" question stands on it too.
   const bool ballHud = mSamusHud.get() != nullptr && mSamusHud->PortVrBallHudShown();
   aurora_set_stereo_screen_anchor(PortVrMapInView() ||
                                   (!PortVr::VrFloatingHud() &&
-                                   (mPauseScreenBlur->PortVrLiveWorld() || ballHud)));
+                                   (mPauseScreenBlur->PortVrLiveWorld() || ballHud ||
+                                    PortSkipPrompt::Shown())));
 }
 
 bool CInGameGuiManager::PortVrMapInView() const {

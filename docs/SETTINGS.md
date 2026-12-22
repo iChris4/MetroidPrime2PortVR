@@ -82,7 +82,8 @@ Game page:
   delay, scan speed, elevator ride, portal transition, rotating rooms, travel cutscenes, fast morph, spring ball, the Enhancements page, toggle lock-on, sticky charge, remastered
   charge, auto-aim (on). Your saved values are kept and return when it is switched off. Mods, input,
   video and audio settings are not affected.
-- `skip_cinematics`: Enhancements > Pace > Skippable cutscenes.
+- `skip_cinematics`: Enhancements > Pace > Skippable cutscenes, and the VR menu's CONFIG > SKIPPABLE
+  CUTSCENES.
 - `skip_prompt_box`: Enhancements > Pace > Game-style skip prompt (default on; env
   `MP2_SKIP_PROMPT_BOX`). The armed skip asks "Skip cutscene?" in a compact game message box at the
   bottom of the screen (platform/port_skip_prompt.cpp, built with platform/port_game_ui.cpp); off,

@@ -13,6 +13,7 @@
 #include "port_savestate.h"
 #include "port_touch.h"
 #include "port_pipeline_context.h"
+#include "vr/vr_pad.h"
 #include "vr/vr_view.h"
 #include <aurora/gfx.h>
 #endif
@@ -805,8 +806,15 @@ CIOWin::EMessageReturn CMFGame::OnMessage(const CArchitectureMessage& message,
       if (portSkipArmedNow) {
         PortOverlay::SkipConfirmArm();
       }
+      // PortVr: on the headset's controllers A asks and confirms in retail's skip too (a cinematic
+      // the player has seen), as the prompt's button says; Start is Y there. Same limits for A.
+      const bool vrSkipA = cineCam && input.PA() && PortVr::VrPadOwnsPort0() &&
+                           sPortCinematicTime >= kPortSkipAGuard && !sceneTakesA;
+      const bool skipPress = input.PStart() || vrSkipA;
+#else
+      const bool skipPress = input.PStart();
 #endif
-      if (static_cast< int >(input.ControllerNumber()) == 0 && input.PStart()
+      if (static_cast< int >(input.ControllerNumber()) == 0 && skipPress
 #ifdef TARGET_PC
           && !PortPhoto::Active() && !portSkipArmedNow
 #endif
@@ -817,7 +825,7 @@ CIOWin::EMessageReturn CMFGame::OnMessage(const CArchitectureMessage& message,
           if (canSkip && !mStateManager->IsMultiplayer() &&
               gpGameState->GetGameMode().GetGameModeType() != 'FRND') {
 #ifdef TARGET_PC
-            // Port: a first START only arms the prompt (see above).
+            // Port: a first press only arms the prompt (see above).
             if (!PortOverlay::SkipConfirmArmed()) {
               PortOverlay::SkipConfirmArm();
               break;

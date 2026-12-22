@@ -239,8 +239,10 @@ bool ResumeQuestionShown(ResumeQuestion&) { return false; }
 bool QuickResume() { return PortOverlay::QuickResume(); }
 void SetQuickResume(bool on) { PortOverlay::SetQuickResume(on); }
 int PortalTransition() { return PortOverlay::PortalTransition(); }
-bool PortalTransitionForced() { return PortOverlay::OriginalExperience(); }
 void SetPortalTransition(int mode) { PortOverlay::SetPortalTransition(mode); }
+bool SkippableCutscenes() { return PortOverlay::SkipCinematics(); }
+void SetSkippableCutscenes(bool on) { PortOverlay::SetSkipCinematics(on); }
+bool OriginalExperience() { return PortOverlay::OriginalExperience(); }
 // The Metroid Prime port's draw tags (a debug overlay of draw names) have no counterpart here.
 bool DrawTags() { return sDrawTags; }
 void SetDrawTags(bool on) { sDrawTags = on; }
