@@ -1,3 +1,20 @@
+## The player's Quadraxis, Emperor Ing and Dark Samus fights; list 19762 rows (2026-12-22)
+
+With the two fixes below, the player resumed the Quadraxis snapshot, then started Quadraxis,
+Emperor Ing and Dark Samus from DEBUG > TELEPORT > BOSS FIGHTS. Start: 4770 pipelines ready 12.4 s
+after startup, 0 Dawn misses. In play: 82 new pipelines, 66 in the Quadraxis fight (Sanctuary
+Fortress area 53), 6 in Emperor Ing's (Sky Temple area 11), 10 in Dark Samus' (Sky Temple Grounds
+area 42); no late misses, no stall. While they compiled the eye passes skipped 12111 draws in the
+Quadraxis fight (66 and 248 in the others). The log names the first 64 (MaxLoggedNewMisses). Each
+differs from a list row in one to nine bytes: depth function and test (2740, 2744), blend factors
+(2752, 2756), dstAlpha (2764-2767), depth, alpha and colour update (2784-2787), the colour channels
+(2420-2428), or single bytes of the shader's stages.
+
+List: the 19622-row list and the player's export (`build/usertest1222-export`, with both logs),
+19762 rows (94 new, 46 EyeClipImmediate twins). The export held 94 rows the list lacked: these 82,
+4 from the day's earlier runs (2 at the Spider Guardian, 2 in the stuck Quadraxis fight) and 8 from
+runs whose logs are no longer on the headset. All are in it; `check` clean. `ctest -L port` 79/79.
+
 ## A resumed Quadraxis no longer crashes (2026-12-22)
 
 Reported by the player: resuming the Quadraxis fight on the Quest crashed, twice. Both runs died in
