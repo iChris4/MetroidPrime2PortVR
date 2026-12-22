@@ -1,4 +1,4 @@
-## "Skip cutscene?" at the Prime 1 port's size and distance (2026-12-22)
+## "Skip cutscene?" at the Prime 1 port's size and distance; camera and pose blends (2026-12-22)
 
 Asked by the player: in the headset the box looked bigger and farther away than the Prime 1 port's.
 `CInGameGuiManager::Draw` had its call in the branch the PC and Quest builds leave out, so only
@@ -9,6 +9,17 @@ picture over the bottom edge. This game's frame is also bigger than Prime 1's, s
 running the box draws at 0.62, not 0.75: flat, its text, bracket and button then measure within 4%
 of Prime 1's. The desktop's box is as it was. The console's `gameui` test box draws in the same
 place again.
+
+`CCameraManager::Update` blends the shown camera from the pose the last tick ended on, not from the
+one it finds when it starts (`PortSnapshotFromLastTick`). Found in Prime 1, where a script keeps a
+cutscene camera on an animated bone and Meta Ridley's arrival shook; the code is the same here, no
+scene is known.
+
+Animated poses blend in two more cases, also found on Prime 1's Ridley. A bone that moves over 4
+units in a tick is an animation cut only if that is also over three times its step before
+(`PortPoseBoneCut`): the tips of big wings passed the bare limit on every beat and the whole body
+jumped. And a frame that covers two to four ticks (under 60 FPS) blends from the pose that old, at
+the camera's moment, where it drew the newest pose (`PortPoseSpan`, `PortPoseBlend`).
 
 PC, flat: in Quadraxis' intro A brought the box up and it left after 3 s. `ctest -L port` 79/79. The
 player confirmed it in the headset.

@@ -520,8 +520,13 @@ void CCameraManager::Update(float dt, CStateManager& mgr) {
 #ifdef TARGET_PC
   const TUniqueId previousId = GetCurrentCameraId(true);
   const bool hadPrevious = GetCurrentCamera(mgr, true) != nullptr;
+  // Port: where the last tick left this camera, or where it is now when no tick did.
   const CTransform4f previousTransform =
-      hadPrevious ? GetSimulationCameraTransform(mgr, true) : CTransform4f::Identity();
+      !hadPrevious ? CTransform4f::Identity()
+      : sCameraSnapshotOwner == this && sCameraSnapshotId == previousId &&
+              PortSnapshotFromLastTick(sCameraSnapshotGeneration, PortTiming::TickGeneration())
+          ? sCurrentCameraTransform
+          : GetSimulationCameraTransform(mgr, true);
 #endif
   mCameraHintManager->Update(dt, mgr);
   UpdateCameras(dt, mgr);
@@ -542,7 +547,9 @@ void CCameraManager::Update(float dt, CStateManager& mgr) {
   const CQuaternion currentRotation = CQuaternion::FromMatrix(currentTransform);
   const float step2 =
       (currentTransform.GetTranslation() - previousTransform.GetTranslation()).MagSquared();
-  const bool sameCamera = hadPrevious && sCameraSnapshotOwner == this && previousId == currentId;
+  // Port: a camera made current earlier in the tick (a cutscene's next shot) is a cut too.
+  const bool sameCamera = hadPrevious && sCameraSnapshotOwner == this && previousId == currentId &&
+                          sCameraSnapshotId == currentId;
   const bool discontinuity =
       sPortCutNextUpdate || PortIsTeleport(step2, sameCamera ? sCameraLastStep2 : 0.f) ||
       (!PortMouseLookIsFree(mgr, mPlayerIndex) &&

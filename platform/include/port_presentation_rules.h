@@ -10,10 +10,42 @@ inline bool PortSnapshotFresh(unsigned snapshotGeneration, unsigned tickGenerati
   return tickGeneration != 0 && snapshotGeneration == tickGeneration;
 }
 
+// The pose the camera blends from is the one the last tick ended on, which is what the screen last
+// showed, not the camera's transform when its update starts: the rest of the tick has run by then.
+// A script that keeps a camera on an animated bone (Meta Ridley's arrival in Prime 1) sets it down
+// unaimed, and a blend from there swung the view back and forth. Only the tick just before counts.
+inline bool PortSnapshotFromLastTick(unsigned snapshotGeneration, unsigned tickGeneration) {
+  return snapshotGeneration != 0 && snapshotGeneration + 1 == tickGeneration;
+}
+
+// An animated pose is built when it is drawn, not every tick, so a frame that covers several ticks
+// (under 60 FPS) has the pose of a few ticks ago to blend from. How many ticks lie between the two:
+// 1 to kPortPoseMaxTicks, or 0 when the kept pose is too old (off screen, paused).
+constexpr unsigned kPortPoseMaxTicks = 4;
+inline unsigned PortPoseSpan(unsigned prevGeneration, unsigned generation) {
+  const unsigned span = generation - prevGeneration;
+  return prevGeneration != 0 && span <= kPortPoseMaxTicks ? span : 0;
+}
+// Where the presentation factor (0 to 1 across the last tick) falls between the two poses. Drawing
+// the newest pose instead put a fast animation (Meta Ridley's flight in Prime 1) up to a tick ahead
+// of the blended camera on those frames only, so it jumped back and forth.
+inline float PortPoseBlend(float t, unsigned span) {
+  return (static_cast<float>(span - 1) + t) / static_cast<float>(span);
+}
+
 // A teleport is a step over 4 units that is also over three times the step of the tick before
 // (`lastStep2`, squared; 0 when unknown), so a fast chase camera is not cut every other tick.
 inline bool PortIsTeleport(float dist2, float lastStep2) {
   return dist2 > 16.f && dist2 > 9.f * lastStep2;
+}
+
+// A bone that turned more than 45 degrees (90 over several ticks) or teleported is a new animation,
+// and the whole pose is drawn as it is. rotDot = |dot| of the unit quaternions, lastStep2 = the
+// bone's squared step a tick in the pose before. With a bare 4 unit limit the tips of Meta Ridley's
+// wings (Prime 1) passed it on every beat, and his whole body jumped by up to a tick.
+inline bool PortPoseBoneCut(float rotDot, float dist2, unsigned span, float lastStep2) {
+  return rotDot < (span == 1 ? 0.9238795f : 0.7071068f) ||
+         PortIsTeleport(dist2 / static_cast<float>(span * span), lastStep2);
 }
 
 enum class PortRigidBlendKind {

@@ -23,6 +23,7 @@
 #include "Kyoto/Math/CQuaternion.hpp"
 #include "MetroidPrime/CActor.hpp"
 #include "port_overlay.h"
+#include "port_presentation_rules.h"
 
 #include <float.h>
 #include <stdlib.h>
@@ -53,6 +54,7 @@ struct CAnimData::SPortPoseHistory {
     float rot[4];
     float offset[3];
     float scale[3];
+    float step2; // squared step a tick from the pose before
   };
   uint prevGeneration;
   int count;
@@ -1360,9 +1362,9 @@ void CAnimData::PortNotePoseBuild() const {
     return;
   SPortPoseHistory* hist = mPortPoseHistory;
   const int count = mPose.GetElements().size();
-  // A pose older than the last tick (off screen, paused, several ticks in one frame) is not the
-  // previous pose, nor is one sampled at another time: the next frames snap.
-  if (!PortOverlay::PoseInterpolation() || sampled || builtGen == 0 || builtGen + 1 != gen ||
+  // A pose more than a few ticks old (off screen, paused) is not the previous pose, nor is one
+  // sampled at another time: the next frames snap.
+  if (!PortOverlay::PoseInterpolation() || sampled || PortPoseSpan(builtGen, gen) == 0 ||
       count > kPortPoseBones) {
     if (hist != nullptr)
       hist->prevGeneration = 0;
@@ -1374,6 +1376,7 @@ void CAnimData::PortNotePoseBuild() const {
       return;
     mPortPoseHistory = hist;
   }
+  const uint lastSpan = hist->count == count ? PortPoseSpan(hist->prevGeneration, builtGen) : 0;
   for (int i = 0; i < count; ++i) {
     SPortPoseHistory::Bone& bone = hist->bones[i];
     CQuaternion rot = CQuaternion::NoRotation();
@@ -1384,6 +1387,8 @@ void CAnimData::PortNotePoseBuild() const {
     bone.rot[2] = rot.GetVector().GetY();
     bone.rot[3] = rot.GetVector().GetZ();
     const CVector3f& offset = mPose.GetElements()[i].mOffset;
+    const CVector3f step = offset - CVector3f(bone.offset[0], bone.offset[1], bone.offset[2]);
+    bone.step2 = lastSpan != 0 ? step.MagSquared() / float(lastSpan * lastSpan) : 0.f;
     bone.offset[0] = offset.GetX();
     bone.offset[1] = offset.GetY();
     bone.offset[2] = offset.GetZ();
@@ -1397,14 +1402,15 @@ void CAnimData::PortNotePoseBuild() const {
 
 const CPoseAsTransforms_Linear& CAnimData::PortPresentedPose() const {
   SPortPoseHistory* hist = mPortPoseHistory;
-  if (hist == nullptr || hist->prevGeneration == 0 ||
-      hist->prevGeneration + 1 != mPortPoseGeneration ||
-      mPortPoseGeneration != CActor::PortTickGeneration() || !PortOverlay::PoseInterpolation())
+  const uint span = hist != nullptr ? PortPoseSpan(hist->prevGeneration, mPortPoseGeneration) : 0;
+  if (span == 0 || mPortPoseGeneration != CActor::PortTickGeneration() ||
+      !PortOverlay::PoseInterpolation())
     return mPose;
   // Negative with the cap on or smooth frames off (src/MetroidPrime/main.cpp).
-  const float t = CCameraManager::GetPresentationInterpolation();
-  if (t < 0.f || t >= 1.f)
+  const float present = CCameraManager::GetPresentationInterpolation();
+  if (present < 0.f || present >= 1.f)
     return mPose;
+  const float t = PortPoseBlend(present, span);
   const int count = mPose.GetElements().size();
   if (count != hist->count)
     return mPose;
@@ -1427,9 +1433,7 @@ const CPoseAsTransforms_Linear& CAnimData::PortPresentedPose() const {
     }
     const CVector3f prevOffset(prev.offset[0], prev.offset[1], prev.offset[2]);
     const CVector3f& curOffset = mPose.GetElements()[i].mOffset;
-    // Same cut rule as the actor transforms: a bone that turned more than 45 degrees or moved more
-    // than 4 units in one tick is a new animation.
-    if (dot < 0.9238795f || (curOffset - prevOffset).MagSquared() > 16.f)
+    if (PortPoseBoneCut(dot, (curOffset - prevOffset).MagSquared(), span, prev.step2))
       return mPose;
     // Normalised lerp: the angles here are small, so it matches a slerp.
     const CQuaternion rot =
