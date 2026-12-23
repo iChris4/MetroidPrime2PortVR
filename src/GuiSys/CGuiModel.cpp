@@ -13,6 +13,7 @@
 #include "Kyoto/Basics/CBasics.hpp"
 #include "Kyoto/Graphics/CTexture.hpp"
 #include "port_pointer.h"
+#include "vr/vr_helmet.h"
 #include "vr/vr_view.h"
 #include "port_prompt_ring.h"
 #endif
@@ -97,8 +98,12 @@ CGuiModel::CGuiModel(const CGuiWidgetParms& parms, CAssetId modelId, uint lightM
 : CGuiWidget(parms), mModelId(modelId), mModelIndex(modelIndex), mLightMask(lightMask) {}
 
 #ifdef TARGET_PC
-// PortVr: the wrist visor display keeps the visor menu's widgets until they go.
-CGuiModel::~CGuiModel() { PortVr::VrWristForgetModel(this); }
+// PortVr: the wrist visor display keeps the visor menu's widgets until they go, and the full helmet
+// view the helmet's.
+CGuiModel::~CGuiModel() {
+  PortVr::VrWristForgetModel(this);
+  PortVr::VrHelmetForgetModel(this);
+}
 #else
 CGuiModel::~CGuiModel() {}
 #endif
@@ -229,6 +234,12 @@ void CGuiModel::Draw(const CGuiWidgetDrawParms& parms) const {
 }
 
 void CGuiModel::DrawModel(const CModelFlags& flags) const {
+#ifdef TARGET_PC
+  // PortVr: the headset's full helmet view draws a longer model in place of the helmet's own.
+  if (PortVr::VrHelmetDrawModel(this, flags)) {
+    return;
+  }
+#endif
   GetParentFrame()->GetModelDatabase()->Draw(mModelIndex, flags);
 }
 

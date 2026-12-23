@@ -43,6 +43,7 @@
 #include "port_entry.h"
 #include "port_overlay.h"
 #include "port_radial.h"
+#include "vr/vr_helmet.h"
 #include "vr/vr_view.h"
 #include <aurora/gfx.h>
 #include <dolphin/gx.h>
@@ -3142,6 +3143,10 @@ void CSamusHud::UpdateHudLag(float dt, const CStateManager& mgr) {
       BuildFinalCameraTransform(lagRotation, helmetPivot + lagOffset, helmetPosition);
   helmetTransform.SetTranslation(helmetTransform.GetTranslation() + lagOffset);
 #ifdef TARGET_PC
+  if (PortVr::VrHelmetFull()) {
+    // PortVr: the full helmet view is a fixed frame round the headset's view.
+    helmetTransform = BuildFinalCameraTransform(CQuaternion::NoRotation(), helmetPivot, helmetPosition);
+  }
   helmetCamera->SetHudO2WTransform(helmetTransform, helmetPosition);
 #else
   helmetCamera->SetO2WTransform(helmetTransform);
@@ -3195,6 +3200,10 @@ void CSamusHud::PortApplyHudLag(const SPortHudLag& state) {
       BuildFinalCameraTransform(state.rotation, helmetPivot + state.offset, helmetPosition);
   helmetTransform.SetTranslation(helmetTransform.GetTranslation() + state.offset);
 #ifdef TARGET_PC
+  if (PortVr::VrHelmetFull()) {
+    // PortVr: the full helmet view is a fixed frame round the headset's view.
+    helmetTransform = BuildFinalCameraTransform(CQuaternion::NoRotation(), helmetPivot, helmetPosition);
+  }
   helmetCamera->SetHudO2WTransform(helmetTransform, helmetPosition);
 #else
   helmetCamera->SetO2WTransform(helmetTransform);

@@ -53,6 +53,7 @@
 #include "port_skip_prompt.h"
 #include "port_pointer.h"
 #include "GuiSys/CGuiModel.hpp"
+#include "vr/vr_helmet.h"
 #include "vr/vr_host.h"
 #include "vr/vr_pad.h"
 #include "vr/vr_view.h"
@@ -322,17 +323,28 @@ void CInGameGuiManager::Draw(const CStateManager& mgr) const {
   const bool vrHudUnderBlur = mPauseScreenBlur->PortVrHudUnderBlur();
   const float vrHudFade = vrLiveWorld ? 1.f - mPauseScreenBlur->GetBlurAmt() : 1.f;
 #endif
+#ifdef TARGET_PC
+  const auto drawHelmet = [&] {
+    // Port: MP2_NO_HELMET=1 / F1 > HUD draws the world without the helmet frame. The non-PC body is
+    // repeated rather than wrapped, so the matching build's bytes for it do not change.
+    if (!PortOverlay::HideHelmet() && !PortFreeCam::Active() && !PortThirdPerson::Active() && !(mPlayerIndex == 0 && PortVr::VrHideHelmet())) {
+      CGraphics::SetDepthRange(1.f / 512.f, 1.f / 256.f);
+      // PortVr: the helmet frame is drawn in its GUI camera's space: head-locked.
+      const PortVr::VrHelmetDrawScope vrHelmet(mSamusHud->PortHelmetFrame());
+      mSamusHud->DrawHelmet(mgr, 0.f);
+    }
+  };
+  const bool vrScanHands = mPlayerIndex == 0 && PortVr::VrLateScanViewmodels(mgr);
+  // PortVr: the scan visor's hands are drawn last, over a cleared depth. The full helmet view goes
+  // round them, so it waits for them (under a menu's blur it stays with the rest of the picture).
+  const bool vrHelmetLast = vrScanHands && !vrLiveWorld && mPauseScreenBlur->IsGameDraw() &&
+                            mHelmetVisMode != 0 && notInCine && PortVr::VrHelmetFull();
+#endif
   if (mPauseScreenBlur->IsGameDraw()) {
     if (mHelmetVisMode != 0 && notInCine) {
 #ifdef TARGET_PC
-      // Port: MP2_NO_HELMET=1 / F1 > HUD draws the world without the helmet frame. The non-PC body is
-      // repeated rather than wrapped, so the matching build's bytes for it do not change.
-      if (!PortOverlay::HideHelmet() && !PortFreeCam::Active() && !PortThirdPerson::Active() && !(mPlayerIndex == 0 && PortVr::VrHideHelmet())) {
-        CGraphics::SetDepthRange(1.f / 512.f, 1.f / 256.f);
-        // PortVr: the helmet frame is drawn in its GUI camera's space: head-locked.
-        AuroraSetStereoDrawRoute(AURORA_STEREO_ROUTE_HEAD_LOCKED);
-        mSamusHud->DrawHelmet(mgr, 0.f);
-        AuroraSetStereoDrawRoute(AURORA_STEREO_ROUTE_WORLD);
+      if (!vrHelmetLast) {
+        drawHelmet();
       }
 #else
       CGraphics::SetDepthRange(1.f / 512.f, 1.f / 256.f);
@@ -712,11 +724,14 @@ void CInGameGuiManager::Draw(const CStateManager& mgr) const {
 #endif
   }
 #ifdef TARGET_PC
-  if (mPlayerIndex==0 && PortVr::VrLateScanViewmodels(mgr)) {
+  if (vrScanHands) {
     AuroraSetStereoDrawRoute(AURORA_STEREO_ROUTE_WORLD);
     PortVr::VrResetEyeDepth();
     PortVr::VrWristVisorDraw(mgr);
     mgr.GetPlayer(0)->GetPlayerGun()->PortRenderScanOverlay(mgr);
+    if (vrHelmetLast) {
+      drawHelmet();
+    }
   }
 #endif
 

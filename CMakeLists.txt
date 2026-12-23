@@ -839,6 +839,7 @@ if(AURORA_SDL3_TARGET)
         platform/vr/vr_offhand.cpp
         platform/port_samus_hand.cpp
         platform/vr/vr_wrist_visor.cpp
+        platform/vr/vr_helmet.cpp
         platform/vr/vr_look_scan.cpp
         platform/vr/vr_menu.cpp
         platform/vr/vr_debug_tab.cpp)
@@ -1263,7 +1264,8 @@ if(AURORA_SDL3_TARGET)
         mp_port_test(port_vr_${t}_tests SOURCES tests/port_vr_${t}.cpp
             INCLUDES platform/include extern/aurora/include extern/aurora/lib)
     endforeach()
-    foreach(t wrist_visor controller_layout smooth_turn hand_controller ball_jump dodge_flick)
+    foreach(t wrist_visor controller_layout smooth_turn hand_controller ball_jump dodge_flick
+              helmet_shell)
         mp_port_test(port_vr_${t}_tests SOURCES tests/port_vr_${t}.cpp INCLUDES platform/include)
     endforeach()
     mp_port_test(port_vr_policy_tests SOURCES tests/port_vr_policy.cpp platform/vr/prime_vr_policy.cpp

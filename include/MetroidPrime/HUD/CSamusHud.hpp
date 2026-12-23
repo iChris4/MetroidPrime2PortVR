@@ -75,6 +75,10 @@ public:
   void LeaveFirstPerson(const CStateManager& mgr);
   void StopSounds(const CStateManager& mgr);
   CGuiFrame* GetLoadedHudFrame() const { return mLoadedHudFrame; }
+#ifdef TARGET_PC
+  // PortVr: the helmet's frame, null until it has loaded.
+  const CGuiFrame* PortHelmetFrame() const { return mLoadedHelmetFrame; }
+#endif
   CGuiCamera* GetHudCamera() const { return mHudCamera; }
   CGuiWidget* GetAutomapperRoot() const { return mAutomapperRoot; }
   CGuiWidget* GetAutomapperModel() const { return mAutomapperModel; }
