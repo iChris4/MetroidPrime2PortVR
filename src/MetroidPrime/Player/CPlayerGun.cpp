@@ -1,5 +1,6 @@
 #include "MetroidPrime/Player/CPlayerGun.hpp"
 #include "Collision/CRayCastResult.hpp"
+#include "Kyoto/Animation/CSkinnedModel.hpp"
 #include "Kyoto/Audio/CAudioSys.hpp"
 #include "Kyoto/Audio/CSfxManager.hpp"
 #include "Kyoto/Basics/CCast.hpp"
@@ -1681,16 +1682,45 @@ void CPlayerGun::Render(const CStateManager& mgr, const CVector3f& cameraTransla
   }
   mCurrentBeam->PreRenderGunFx(mgr, gunTransform);
 #ifdef TARGET_PC
-  if (!mgr.IsMultiplayer()) {
+  // PortVr: this model is a placeholder, one grey 1 cm triangle where the forearm starts. The game's
+  // camera never sees it, but in VR one looks at it from behind.
+  if (!mgr.IsMultiplayer() && !PortVr::VrImmersive()) {
     const PortVr::ModelMirrorScope portMirror;
     mGunMotion->Draw(mgr, portModelTransform);
   }
-  const bool drawSuitArm = !mGrappleArm->IsGrappling() && mGunHolsterState == kGHS_Drawn;
+  // PortVr: the cannon is in the player's hand all along, and the forearm closes its back.
+  const bool drawSuitArm = PortVr::VrImmersive() ||
+                           (!mGrappleArm->IsGrappling() && mGunHolsterState == kGHS_Drawn);
+  // PortVr: the free arm comes between the cannon and the forearm behind it, which hides what is drawn
+  // later also where it has dissolved. As outside this block: no rain splashes, no gun shadow, no
+  // Dark Visor mask.
+  bool portOffhandDrawn = false;
+  const auto portDrawOffhand = [&] {
+    portOffhandDrawn = true;
+    const CTransform4f gunView(CGraphics::GetViewMatrix());
+    const CWorldShadow* shadow = GetWorldShadow();
+    const bool changingBeam = gunState != CGunMorph::kGS_OutWipeDone;
+    CSkinnedModel::ClearPointGeneratorFunc(); // the forearm that follows has no skin
+    shadow->DisableModelProjectedShadow();
+    if (!changingBeam)
+      EndDarkVisorRender(mgr);
+    CGraphics::SetViewPointMatrix(portWorldView);
+    PortRenderOffhand(mgr);
+    CGraphics::SetViewPointMatrix(gunView);
+    if (!changingBeam)
+      BeginDarkVisorRender(mgr);
+    if (mLights.HasShadowLight()) {
+      shadow->EnableModelProjectedShadow(portModelTransform, mLights.GetShadowLightArrayIndex(), 2.15f);
+    }
+  };
+  const std::function< void() > portBeforeForearm = std::ref(portDrawOffhand);
+  CGunWeapon::PortSetBeforeForearm(PortVr::VrImmersive() ? &portBeforeForearm : nullptr);
   {
     const PortVr::ModelMirrorScope portMirror;
     (this->*mRender)(mgr, cameraTranslation, drawSuitArm, portModelElbowTransform,
                      portModelTransform, flags, flags);
   }
+  CGunWeapon::PortSetBeforeForearm(nullptr);
 #else
   if (!mgr.IsMultiplayer()) {
     mGunMotion->Draw(mgr, gunTransform);
@@ -1731,7 +1761,8 @@ void CPlayerGun::Render(const CStateManager& mgr, const CVector3f& cameraTransla
   CGraphics::SetViewPointMatrix(effectView);
 #ifdef TARGET_PC
   CGraphics::SetViewPointMatrix(portWorldView);
-  PortRenderOffhand(mgr);
+  if (!portOffhandDrawn)
+    PortRenderOffhand(mgr);
 #endif
   CGraphics::SetDepthRange(1.f / 8.f, 1.f);
   CGraphics::SetProjectionState(backupProjection);
@@ -3593,6 +3624,11 @@ void CPlayerGun::RenderGunWithHologram(const CStateManager& mgr, const CVector3f
               gunFlags);
     break;
   case CGunMorph::kGS_InWipeDone:
+#ifdef TARGET_PC
+    // PortVr: while the next beam loads too, the hologram is drawn as in the wipe on either side of it:
+    // with the forearm behind the cannon, which retail leaves out for these frames.
+    if (!PortVr::VrImmersive()) {
+#endif
     mCurrentBeam->DrawHologram(mgr, gunTransform, CModelFlags(CModelFlags::kT_Opaque, 1.f));
     if (mLights.HasShadowLight()) {
       shadow->EnableModelProjectedShadow(gunTransform, mLights.GetShadowLightArrayIndex(), 2.15f);
@@ -3602,6 +3638,10 @@ void CPlayerGun::RenderGunWithHologram(const CStateManager& mgr, const CVector3f
     EndDarkVisorRender(mgr);
     shadow->DisableModelProjectedShadow();
     break;
+#ifdef TARGET_PC
+    }
+    [[fallthrough]];
+#endif
   case CGunMorph::kGS_InWipe:
   case CGunMorph::kGS_OutWipe: {
 #ifdef TARGET_PC

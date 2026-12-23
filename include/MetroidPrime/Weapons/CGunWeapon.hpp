@@ -1,6 +1,7 @@
 #ifndef _CGUNWEAPON
 #define _CGUNWEAPON
 #ifdef TARGET_PC
+#include <functional>
 #include <vector>
 #endif
 
@@ -142,6 +143,8 @@ public:
   bool IsChargeAnimOver() const;
   CElementGen* GetMuzzleFx(int index) const; // Guessed name
 #ifdef TARGET_PC
+  // PortVr: called once, right before the forearm behind the tracked cannon is drawn; null: nothing.
+  static void PortSetBeforeForearm(const std::function< void() >* draw);
   void PortDrawHologramTransition(const CStateManager& mgr, const CTransform4f& xf,
                                   const CVector3f& normal, const CVector3f& point,
                                   int playerIndex, const CModelFlags& flags,
