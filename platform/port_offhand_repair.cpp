@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "port_offhand_repair.h"
+#include "port_offhand_plug.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -286,8 +287,8 @@ bool PatchElbowBoundaries(const Bytes& model, Result& out, bool bridgeWrist, con
       emit(tri[0].surface, tri[0], tri[1], tri[2]);
     // Open only the hidden end caps, then join their actual boundary edges.
     // Keep all existing vertex positions, skin weights, and fingers unchanged.
+    std::vector<int> banks;
     if (bridgeWrist && skin) {
-      std::vector<int> banks;
       std::vector<uint32_t> rigidBone;
       size_t sp = 4;
       for (size_t i=0; i<U32(*skin,0); ++i) {
@@ -566,6 +567,54 @@ bool PatchElbowBoundaries(const Bytes& model, Result& out, bool bridgeWrist, con
         ++out.triangles;
       }
       ++out.wristBridges;
+    }
+    if (bridgeWrist) {
+      const auto ring = PlugRing(originalTriangles);
+      const auto corners = PlugCorners(originalTriangles, ring);
+      std::vector< std::array< size_t, 3 > > triangles;
+      std::vector< std::pair< size_t, std::array< Corner, 3 > > > plug;
+      const auto add = [&](const std::array< size_t, 3 >& t) {
+        for (const auto& a : corners[t[0]])
+          for (const auto& b : corners[t[1]])
+            for (const auto& c : corners[t[2]])
+              if (a.surface == b.surface && b.surface == c.surface && a.format == b.format &&
+                  b.format == c.format) {
+                plug.push_back({a.surface, {a, b, c}});
+                return true;
+              }
+        // The ring runs through surfaces with different bones: move the corners into one that has them.
+        for (size_t surf = 0; surf < ns && !banks.empty(); ++surf) {
+          const auto bank = [&](size_t s) { return size_t(U16(sections[si + 1 + s], 44)) * 10; };
+          const auto desc = [&](size_t s) { return descs[U32(sections[si + 1 + s], 12)]; };
+          std::array< Corner, 3 > moved;
+          bool found = true;
+          for (size_t i = 0; i < 3 && found; ++i) {
+            found = false;
+            for (const auto& c : corners[t[i]]) {
+              const int bone = banks.at(bank(c.surface) + c.bytes.at(0) / 3);
+              for (size_t slot = 0; slot < 10 && !found; ++slot)
+                if (desc(c.surface) == desc(surf) && banks.at(bank(surf) + slot) == bone) {
+                  moved[i] = c;
+                  moved[i].bytes[0] = moved[i].bytes[1] = uint8_t(slot * 3);
+                  found = i == 0 || c.format == moved[0].format;
+                }
+              if (found)
+                break;
+            }
+          }
+          if (found) {
+            plug.push_back({surf, moved});
+            return true;
+          }
+        }
+        return false;
+      };
+      if (ring.size() >= 3 && Triangulate(ring, triangles) &&
+          std::all_of(triangles.begin(), triangles.end(), add)) {
+        for (const auto& [surf, t] : plug)
+          emit(surf, t[0], t[1], t[2]);
+        out.plugTriangles = plug.size();
+      }
     }
     if (!out.triangles)
       return false;

@@ -9,6 +9,7 @@
 #include "port_samus_hand.h"
 #include "vr/openxr_controller_snapshot.h"
 #include "vr/openxr_integration.h"
+#include "vr/vr_arm_draw.h"
 #include "vr/vr_arm_ik.h"
 #include "vr/vr_cannon_grip.h"
 #include "vr/vr_controller_layout.h"
@@ -1285,12 +1286,13 @@ void OffhandArm::Render(const CStateManager& mgr, const CActorLights* lights,
                             CVector3f::Dot(view.GetColumn(kDZ), normal),
                             -CVector3f::Dot(view.GetColumn(kDY), normal),
                             CVector3f::Dot(normal, view.GetTranslation() - start)};
-  f32 opaquePlane[4] = {fadePlane[0], fadePlane[1], fadePlane[2], fadePlane[3] - 1.f};
-  GXSetClipPlane(GX_TRUE, opaquePlane);
-  drawArm(flags);
-  GXSetClipPlaneFade(fadePlane);
-  const auto fadeFlags=CModelFlags::AlphaBlended(CColor::White()).DepthCompareUpdate(true,false);
-  drawArm(fadeFlags);
+  // Black inside, as the forearm behind the cannon: the plain model in every visor.
+  const auto inside=[&](const CModelFlags& pass) {
+    state->model->Render(CModelData::kWM_Normal,drawTransform,nullptr,pass);
+  };
+  DrawArm(fadePlane,{CColor::Black(),false,false},inside,[&](bool dissolving) {
+    drawArm(!dissolving ? flags : CModelFlags::AlphaBlended(CColor::White()).DepthCompareUpdate(true,false));
+  });
   anim.PortSetRenderPoseOverride(nullptr);
   GXSetClipPlane(GX_FALSE, nullptr);
   if (state->trace.IsOpen() && state->trace.lastRenderSequence != state->trace.poseSequence) {
