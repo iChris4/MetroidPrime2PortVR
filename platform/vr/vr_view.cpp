@@ -656,6 +656,43 @@ bool VrHeadLockedPlaneRay(const CTransform4f& cameraXf, float ndcX, float ndcY, 
     return true;
 }
 
+bool VrHeadLockedRectCone(const CTransform4f& cameraXf, float halfWidth, float halfHeight,
+                          CVector3f& axis, float& halfAngle) noexcept {
+    CVector3f origin;
+    OpenXRFrameRequest request{};
+    if (!VrHeadLockedPlaneRay(cameraXf, 0.f, 0.f, origin, axis) || !axis.CanBeNormalized() ||
+        !OpenXRLatestFrameRequest(request)) {
+        return false;
+    }
+    axis.Normalize();
+    float cosine = 1.f;
+    for (int i = 0; i < 4; ++i) {
+        CVector3f corner;
+        if (!VrHeadLockedPlaneRay(cameraXf, (i & 1) ? halfWidth : -halfWidth,
+                                  (i & 2) ? halfHeight : -halfHeight, origin, corner)) {
+            return false;
+        }
+        cosine = rstl::min_val(cosine, CVector3f::Dot(axis, corner.AsNormalized()));
+    }
+    // An eye beside the head's centre sees it shifted by no more than its distance from there over
+    // the plane's.
+    float xy = 1.f;
+    float depth = 1.f;
+    VrHeadLockedScales(xy, depth);
+    const float distance = s_headLockedPlaneDistance * depth;
+    float apart = 0.f;
+    for (int i = 0; i < 3; ++i) {
+        const float d = request.eye_position[1][i] - request.eye_position[0][i];
+        apart += d * d;
+    }
+    const float shift = distance > 0.f
+                            ? 0.5f * std::sqrt(apart) * request.units_per_meter / distance
+                            : 2.f * kPi;
+    constexpr float kHeadTurn = 5.f * kDegreesToRadians;
+    halfAngle = std::acos(rstl::max_val(-1.f, cosine)) + shift + kHeadTurn;
+    return true;
+}
+
 bool VrLookToScanFromEye() noexcept {
     const PortVrSettings settings = GetVrSettings();
     return ImmersiveNow() && settings.patch_gun_ray_target && !settings.CannonTargetingForVisor(true);

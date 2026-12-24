@@ -34,18 +34,19 @@ inline bool ScreenPatternScale(const std::array< std::array< float, 4 >, 2 >& fo
 }
 
 // Such a pattern laid across the picture turns with the head. Laid on a sphere around the viewer it
-// stays put in the world: a grid of `sides` by `rings` faces, seen from inside, pole to pole. The
-// vertex on the unit sphere (x right of y, z up), and where it lies in radians: `around` clockwise
-// from +y seen from above, `below` the horizon.
+// stays put in the world. A vertex of its rings of `sides` faces, on the unit sphere (x right of y,
+// z up), and where it lies in radians: `around` clockwise from +y seen from above, `below` the
+// horizon.
+inline constexpr float kShellBottom = 1.5707963f; // straight down; -kShellBottom: straight up
+
 struct ShellVertex {
   float x, y, z;
   float around, below;
 };
 
-inline ShellVertex WorldShellVertex(int side, int sides, int ring, int rings) {
-  const float pi = 3.14159265f;
-  const float around = 2.f * pi * static_cast< float >(side) / static_cast< float >(sides);
-  const float below = pi * (static_cast< float >(ring) / static_cast< float >(rings) - 0.5f);
+inline ShellVertex WorldShellVertex(int side, int sides, float below) {
+  const float around =
+      4.f * kShellBottom * static_cast< float >(side) / static_cast< float >(sides);
   const float level = std::cos(below);
   return {std::sin(around) * level, std::cos(around) * level, -std::sin(below), around, below};
 }
@@ -53,9 +54,41 @@ inline ShellVertex WorldShellVertex(int side, int sides, int ring, int rings) {
 // Repeats per radian around the shell: as close to `perRadian` as the pattern can come and still
 // meet itself after a full turn.
 inline float ShellRepeatsAround(float perRadian) {
-  const float turn = 2.f * 3.14159265f;
+  const float turn = 4.f * kShellBottom;
   const float repeats = std::round(perRadian * turn);
   return (repeats > 1.f ? repeats : 1.f) / turn;
+}
+
+// The part of the shell around one direction, for what only shows there: `x`, `y`, `z` a unit vector
+// and half the angle it takes in, in radians. Every cell with a point in it counts (and some beside
+// it): one of `sides` around and `height` radians high, `side` cells from the first one, its middle
+// `below` the horizon.
+struct ShellCone {
+  float x, y, z;
+  float halfAngle;
+};
+
+inline bool ShellCellInCone(const ShellCone& cone, int side, int sides, float below, float height) {
+  const float width = 4.f * kShellBottom / static_cast< float >(sides);
+  const float reach = cone.halfAngle + 0.5f * std::sqrt(width * width + height * height);
+  if (reach >= 2.f * kShellBottom) {
+    return true;
+  }
+  const ShellVertex middle = WorldShellVertex(2 * side + 1, 2 * sides, below);
+  return middle.x * cone.x + middle.y * cone.y + middle.z * cone.z >= std::cos(reach);
+}
+
+// A bar that sweeps down the TV's picture over and over, on the shell: a bar every sixty degrees,
+// the height of the TV's picture, each one sweeping as far as the next, so they never jump. Bar
+// `index` (0 to kShellBars) for `phase`, 0 to 1 through a sweep, and `height` in radians: its edges,
+// in radians below the horizon. False when none of it is on the shell; one that sticks out at an
+// end is to be cut there.
+inline constexpr int kShellBars = 3;
+
+inline bool ShellSweepBar(int index, float phase, float height, float& top, float& bottom) {
+  bottom = (static_cast< float >(index) + phase) * (2.f * kShellBottom / kShellBars) - kShellBottom;
+  top = bottom - height;
+  return top < kShellBottom && bottom > -kShellBottom;
 }
 
 // A direction given along the horizon (x right, y down) as it lies in the picture of a head that

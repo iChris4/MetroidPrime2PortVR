@@ -1,3 +1,32 @@
+## The Scan Visor's lines stay level too (2026-12-24)
+
+Asked for by the player after the Echo Visor's (below): the scan lines over what can be scanned also
+turned and tilted with the head. `CCubeRenderer::DrawScanVisor` laid them across the picture; in the
+headset they now go round the viewer, level with the horizon and as fine as on the TV (they were
+more than twice as coarse):
+
+- The coloured lines are drawn on the sphere of the Echo Visor's lines. Each eye takes the colour
+  from its own picture, so they still end at the edge of what they cover.
+- Inside the scan window the gaps are filled as well. The window hangs in front of the head and its
+  gaps no longer are a rectangle of the same pattern, so the window is first marked in the picture's
+  alpha, then the lines are drawn again, two rows further, where that mark is. Only the part of the
+  sphere around the window (`VrHeadLockedRectCone`) is drawn this second time: all of it would be
+  one more pass over the whole view, and the Scan Visor already keeps a Quest 3 busy.
+- The faint bars that run down the view go round the viewer too, one every sixty degrees of height,
+  so that one is always in view. They no longer shift with the view's pitch, which on the TV held
+  them in place.
+
+The flat game is unchanged. Prime 1's Scan Visor has no such lines.
+
+Checked on the PC in the stand-in headset with time stopped, at the landing site: a picture with the
+head turned, looking down or tilted 25 degrees, turned back onto the one straight ahead, matched by
+0.12 to 0.28 before and matches by 0.975 to 0.997 now. Also straight up and down, behind, the
+desktop's picture, and the window's edges in both eyes. The Echo Visor and the bubbles, which share
+the code, still match as before. The shader list has the new draws, the Quest's rows among them:
+19964 rows, and no shader missing from an empty cache. A short desk run on a Quest 3, before the
+second pass was cut down, drew it all in both eyes at 72 FPS, with the GPU at 96% (12.4 ms a frame,
+5.8 without the visor); not measured since. The player confirmed it in the headset.
+
 ## The Echo Visor's lines and the light bubbles' ripple stay put (2026-12-24)
 
 Reported by the player: the Echo Visor's scan lines follow the head, where the pause screens' lines
@@ -8,7 +37,7 @@ Both are patterns the game lays across the whole picture (`CCubeRenderer::DrawSc
 `DrawDarkWorldFilter`): the visor's ramp texture, and the noise that bends the picture behind a
 bubble. Each eye's picture got them at the same place, so they turned with the head, and the ripple
 slid over the bubble. In the headset they are now drawn on a sphere around the viewer that is fixed
-in the world (`PortDrawWorldPattern`, on `AURORA_STEREO_ROUTE_SKY`, as the pause screens' lines):
+in the world (`PortDrawWorldBand`, on `AURORA_STEREO_ROUTE_SKY`, as the pause screens' lines):
 
 - The lines are level all round, half a degree each as on the TV.
 - The noise goes by direction. Its grain and how far it bends the picture are the TV's angles; both

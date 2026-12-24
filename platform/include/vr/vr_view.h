@@ -192,6 +192,11 @@ float VrHeadLockedPlaneDistance() noexcept;
 // immersive, the head is unknown or no plane was noted.
 bool VrHeadLockedPlaneRay(const CTransform4f& cameraXf, float ndcX, float ndcY, CVector3f& origin,
                           CVector3f& direction) noexcept;
+// The directions in which the eyes see a rectangle in the middle of that plane, `halfWidth` and
+// `halfHeight` in the same coordinates: a cone around `axis` (a unit vector, in the world), half its
+// angle in radians. A little wider than that, for a head that turned since. False as above.
+bool VrHeadLockedRectCone(const CTransform4f& cameraXf, float halfWidth, float halfHeight,
+                          CVector3f& axis, float& halfAngle) noexcept;
 // Immersive with look to scan on (vr_patch_gun_ray_target) and the scan visor not
 // aimed by the cannon: the scan target is read behind the head-locked scan window
 // (CStateManager::CapturePlayerTextures).
