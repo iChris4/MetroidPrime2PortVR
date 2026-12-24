@@ -4843,6 +4843,17 @@ CPlayerGun* CPlayer::GetPlayerGun() { return mGun.get(); }
 
 int CPlayer::GetPlayerIndex() const { return mPlayerIndex; }
 
+#ifdef TARGET_PC
+// The pulse crosses a room in a few ticks. Drawn at the last tick's place while the camera moves
+// between ticks, on a display that is not at 60 Hz it stood still in some frames and jumped in the
+// next, and the eye saw it twice.
+float CPlayer::PortEchoPulsePhasePresented() const {
+  const float phase =
+      mEchoPulsePhase - CFluidPlaneManager::PortPresentLag() / gpTweakGui->GetEchoBigRingScanTime();
+  return phase < 0.f ? phase + 1.f : phase; // still the pulse before this one
+}
+#endif
+
 void CPlayer::UpdateEchoVisorEffects(float dt, CStateManager& mgr) {
   mEchoPulsePhase += dt / gpTweakGui->GetEchoBigRingScanTime();
   const bool echoVisor = mPlayerState->GetActiveVisor(mgr) == CPlayerState::kPV_Echo;

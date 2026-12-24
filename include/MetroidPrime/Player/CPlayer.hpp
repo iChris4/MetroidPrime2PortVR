@@ -299,6 +299,10 @@ public:
   void ClearRadarRadiusOverride() { mOverrideRadarRadius = false; }
 #endif
   float GetEchoPulsePhase() const { return mEchoPulsePhase; }    // Guessed name
+#ifdef TARGET_PC
+  // Port: the phase for the moment being drawn, in step with the interpolated camera.
+  float PortEchoPulsePhasePresented() const;
+#endif
   uint GetEchoPulseCounter() const { return mEchoPulseCounter; } // Guessed name
   EPlayerCameraState GetCameraState() const { return mCameraState; }
   bool GetDoneSidewaysDashing() const { return mDoneSidewaysDashing; }

@@ -528,6 +528,7 @@ add_library(mp_platform OBJECT
     platform/sdk_stubs.cpp
     platform/port_settings.cpp
     platform/port_collision_view.cpp
+    platform/port_echo_effects.cpp
     platform/port_mods.cpp
     platform/port_mods_pak.cpp
     platform/port_suit_colours.cpp
@@ -1265,7 +1266,7 @@ if(AURORA_SDL3_TARGET)
             INCLUDES platform/include extern/aurora/include extern/aurora/lib)
     endforeach()
     foreach(t wrist_visor controller_layout smooth_turn hand_controller ball_jump dodge_flick
-              helmet_shell cannon_arm)
+              helmet_shell cannon_arm screen_pattern)
         mp_port_test(port_vr_${t}_tests SOURCES tests/port_vr_${t}.cpp INCLUDES platform/include)
     endforeach()
     mp_port_test(port_vr_policy_tests SOURCES tests/port_vr_policy.cpp platform/vr/prime_vr_policy.cpp

@@ -253,8 +253,13 @@ void CHudRadarInterface::DrawEchoPulse(const CPlayer& player,
   }
 
   texture->Load(GX_TEXMAP0, CTexture::kCM_Repeat);
+#ifdef TARGET_PC
+  const float scopeRadius = player.PortEchoPulsePhasePresented() *
+                            gpTweakGui->GetEchoPulseRadiusScale() / parms.mXyRadius;
+#else
   const float scopeRadius =
       player.GetEchoPulsePhase() * gpTweakGui->GetEchoPulseRadiusScale() / parms.mXyRadius;
+#endif
   const float clampedRadius = rstl::min_val(1.3f, scopeRadius);
   CGraphics::StreamColor(gpTweakGuiColors->GetRadarEchoPulseColor().WithAlphaOf(
       parms.mAlpha * (1.f - rstl::min_val(1.f, rstl::max_val(0.f, scopeRadius) / 1.2f))));

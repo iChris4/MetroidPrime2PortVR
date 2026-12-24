@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "vr/vr_view.h"
+#include "vr/vr_screen_pattern.h"
 
 #include "vr/openxr_controller_snapshot.h"
 #include "vr/openxr_integration.h"
@@ -192,6 +193,12 @@ bool VrEyeTangents(float& tanHalfWidth, float& tanHalfHeight) noexcept {
     tanHalfWidth = width;
     tanHalfHeight = height;
     return true;
+}
+
+bool VrScreenPatternScale(float& across, float& down) noexcept {
+    OpenXRFrameRequest request{};
+    return ImmersiveNow() && OpenXRLatestFrameRequest(request) &&
+           ScreenPatternScale(request.eye_fov, across, down);
 }
 
 CTransform4f VrRoomScaleCameraTransform(const CTransform4f& cameraXf) noexcept {

@@ -5,6 +5,10 @@
 #include "Kyoto/Particles/CSortedParticleSystemDescription.hpp"
 #include "Kyoto/Particles/CSpawnSystemKeyframeData.hpp"
 
+#ifdef TARGET_PC
+#include "port_echo_effects.h"
+#endif
+
 ushort CSortedParticleSystem::sSeed = 99;
 
 static const CVector3f skOne(1.f, 1.f, 1.f);
@@ -62,6 +66,11 @@ void CSortedParticleSystem::Render() {
         visible[count++] = static_cast< CElementGen* >(*it);
       }
     }
+#ifdef TARGET_PC
+    if (count > 0 && PortEchoEffects::Hold(*this)) {
+      return;
+    }
+#endif
     CElementGen::RenderParticlesFlameThrower(visible, count, &mGlobalTranslation,
                                              &mGlobalOrientation, &mGlobalScale, nullptr);
   }

@@ -2,6 +2,8 @@
 
 #ifdef TARGET_PC
 #include "Kyoto/Basics/CBasics.hpp"
+#include "MetroidPrime/CActor.hpp"
+#include "vr/vr_view.h"
 #endif
 
 #include "Kyoto/Graphics/CGX.hpp"
@@ -27,7 +29,11 @@ CEchoEmitter::CEchoEmitter(const CAABox& bounds, const SEchoParameters& paramete
 , mYellowDamageReductionRate(0.f)
 , mActive(true)
 , mPendingDeletion(true)
-, mNextEmitter(nullptr) {
+, mNextEmitter(nullptr)
+#ifdef TARGET_PC
+, mPortOwner(nullptr)
+#endif
+{
   ResetPlayerState();
 }
 
@@ -274,13 +280,30 @@ void CEchoEmitter::DrawWaves(const CVector3f* points, int count, int subdivision
     }
   }
 
+#ifdef TARGET_PC
+  // PortVr: a line's width is a part of the picture too (see CCubeRenderer::DrawScreenFilter).
+  float portAcross = 1.f;
+  float portDown = 1.f;
+  PortVr::VrScreenPatternScale(portAcross, portDown);
+  CGraphics::SetLineWidth(3.f * portAcross, kTO_One);
+#else
   CGraphics::SetLineWidth(3.f, kTO_One);
+#endif
   gpRender->DisableDestinationAlpha();
   const CVector3f center = projection.mRotation * projection.mProjectedCenter;
   CGraphics::SetTevRegisterColor(0, color.WithAlphaModulatedBy(0.75f * alpha));
   CGX::ResetVtxDescv();
   CGX::SetVtxDesc(GX_VA_POS, GX_DIRECT);
   vertices[vertex] = vertices[0];
+#ifdef TARGET_PC
+  // Port: the list's positions are big-endian as well. Written as the host has them they were read
+  // as nonsense, and no sound wave ever showed.
+  for (int i = 0; i < vertexCount; ++i) {
+    vertices[i] = CVector3f(CBasics::SwapBytes(vertices[i].GetX()),
+                            CBasics::SwapBytes(vertices[i].GetY()),
+                            CBasics::SwapBytes(vertices[i].GetZ()));
+  }
+#endif
   if (usedBytes != allocationSize) {
     memset(reinterpret_cast< uchar* >(header) + usedBytes, 0, allocationSize - usedBytes);
   }
@@ -305,6 +328,14 @@ CEchoEmitter::SProjection::SProjection(const CTransform4f& rotation,
 
 void CEchoEmitter::RenderEmitters(const CStateManager& mgr, const CEchoEmitter* first) {
   for (const CEchoEmitter* emitter = first; emitter != nullptr; emitter = emitter->mNextEmitter) {
+#ifdef TARGET_PC
+    // Port: where the actor itself was drawn, between two ticks.
+    if (emitter->mPortOwner != nullptr) {
+      CPortActorRenderScope presented(*emitter->mPortOwner);
+      emitter->Render(mgr);
+      continue;
+    }
+#endif
     emitter->Render(mgr);
   }
 }

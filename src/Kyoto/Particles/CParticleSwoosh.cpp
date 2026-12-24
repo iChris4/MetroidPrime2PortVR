@@ -19,6 +19,7 @@
 #ifdef TARGET_PC
 #include "MetroidPrime/CActor.hpp"
 #include "MetroidPrime/CCameraManager.hpp"
+#include "port_echo_effects.h"
 #include "port_overlay.h"
 #include "vr/vr_view.h"
 #include <math.h>
@@ -334,6 +335,11 @@ bool CParticleSwoosh::IsSystemDeletable() {
 }
 
 void CParticleSwoosh::Render() {
+#ifdef TARGET_PC
+  if (mLENG >= 2 && mParticleCount > 1 && ShouldDraw() && PortEchoEffects::Hold(*this)) {
+    return;
+  }
+#endif
 #ifdef TARGET_PC
   const CVector3f portGlobalTranslation = mGlobalTranslation;
   const CTransform4f portGlobalOrientation = mGlobalOrientation;

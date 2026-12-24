@@ -26,6 +26,7 @@
 #include "MetroidPrime/CActor.hpp"
 #include "MetroidPrime/CCameraManager.hpp"
 #include "MetroidPrime/PortEfbCopy.hpp"
+#include "port_echo_effects.h"
 #include "port_overlay.h"
 #include "vr/vr_view.h"
 #include <dolphin/gx/GXAurora.h>
@@ -1208,10 +1209,20 @@ void CElementGen::Render() {
   for (rstl::vector< CParticleGen* >::iterator it = mActivePartChildren.begin();
        it != mActivePartChildren.end(); ++it) {
     CParticleGen* child = *it;
+#ifdef TARGET_PC
+    if (PortEchoEffects::Drawing(*this)) {
+      break;
+    }
+#endif
     if (child->ShouldDraw()) {
       child->Render();
     }
   }
+#ifdef TARGET_PC
+  if (mParticles.size() > 0 && ShouldDraw() && PortEchoEffects::Hold(*this)) {
+    return;
+  }
+#endif
 
   CParticleGlobals::SParticleSystem system('PART', this);
 #ifdef TARGET_PC

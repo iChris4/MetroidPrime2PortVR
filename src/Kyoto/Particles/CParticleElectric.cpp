@@ -22,6 +22,7 @@
 #ifdef TARGET_PC
 #include "MetroidPrime/CActor.hpp"
 #include "MetroidPrime/CCameraManager.hpp"
+#include "port_echo_effects.h"
 #include "port_overlay.h"
 #include <string.h>
 #endif
@@ -390,6 +391,11 @@ const bool CParticleElectric::Update(double dt) {
 }
 
 void CParticleElectric::Render() {
+#ifdef TARGET_PC
+  if (ShouldDraw() && (!mElectricManagers.empty() || mHaveGPSM || mHaveEPSM) && PortEchoEffects::Hold(*this)) {
+    return;
+  }
+#endif
   const float startTime = CStopwatch::GetGlobalTime();
   if (ShouldDraw()) {
     if (!mElectricManagers.empty()) {

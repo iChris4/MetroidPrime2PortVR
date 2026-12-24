@@ -1,3 +1,50 @@
+## The Echo Visor's ripple at its size on the TV (2026-12-23)
+
+Reported by the player: in the headset the Echo Visor's ripple looks a little displaced, as if
+doubled, next to the desktop. Pictures of the same moments showed no fault between the eyes, neither
+on the PC nor in the headset's own screen captures. Two other things were wrong, and one missing.
+
+The game sizes the outlines and the scan lines, through which one sees the ripple, as a part of the
+picture: 2 of 224 rows between an outline's samples, 4 of 448 rows per scan line. An eye's picture
+takes in more than twice the height of the TV's, so on a Quest 3 both came out 2.2 times as coarse
+and an outline filled the shape it should trace. `platform/include/vr/vr_screen_pattern.h` turns
+such a part into the angle it covers on the TV, from the eyes' fields of view, one answer for both
+eyes; `CCubeRenderer::DrawScreenFilter` uses it.
+
+The ripple crosses a room in a few of the game's 60 ticks per second. The camera moves between ticks
+on a faster display, but the ripple did not: at 90 Hz it stood still in one frame of three and
+jumped in the next, which the eye sees twice. `CPlayer::PortEchoPulsePhasePresented` gives its place
+for the moment being drawn, as the water's surface already has; the radar's ring uses it too. This
+also applies to the flat game when it draws between ticks.
+
+The sound waves round an enemy that the ripple passes, orange when it is hit, were never drawn, flat
+or VR: `CEchoEmitter::DrawWaves` wrote its draw list's positions in the host's byte order. They are
+big-endian now, drawn where the enemy itself is drawn between two ticks, and in VR as thin as on the
+TV.
+
+The player then found it better, but saw two projectiles for each one fired at the sky or at
+something far away, parting as they flew. The outline filter does that, on a TV too: a point is
+marked when the two points beside it on a diagonal are brighter than it, so a bright thing smaller
+than their distance is marked on both sides of its place and never at it.
+
+In VR the visor's effects (a shot and its rings, the rings of a hit, the muzzle's; the visor shows
+no others) are now held back while the world is drawn, and the filter outlines the world without
+them. They get a picture of their own, and outlines that lie on them instead of beside them: a point
+is marked by how much brighter it is than the darkest of four points round it. So a wide ring is
+traced along its two edges, and a small or far thing is one mark, where it is. The code is in
+`platform/port_echo_effects.cpp`; it costs a second copy of the picture, only in frames with such an
+effect.
+
+The game's own outline draw also no longer takes over unused alpha settings from the draw before it.
+Each combination was a pipeline of its own, 27 for one view, and a new one showed the picture
+without its outlines until it was compiled.
+
+Tests: `port_vr_screen_pattern_tests`. The flat game's picture with the visor on is the same to the
+pixel as without the change to the effects. The two new draws and their eye versions are in the
+shader list: 19892 to 19898 rows.
+
+The player confirmed the ripple and the single projectile in the headset.
+
 ## The free arm is black inside too (2026-12-23)
 
 In VR the arm that holds no cannon showed the scenery through itself: it dissolves toward the elbow,

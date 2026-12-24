@@ -144,6 +144,7 @@
 #include "MetaRender/CCubeRenderer.hpp"
 #ifdef TARGET_PC
 #include "port_collision_view.h"
+#include "port_echo_effects.h"
 #endif
 #include "MetroidPrime/CSimpleShadow.hpp"
 #include "Weapons/CDecal.hpp"
@@ -1147,7 +1148,11 @@ void CStateManager::DrawUnsortedGeometry(const TVisibleAreas& areas, uint mask, 
     switch (visor) {
     case CPlayerState::kPV_Echo:
       gpRender->DrawEchoVisorGeometry(
+#ifdef TARGET_PC
+          player->PortEchoPulsePhasePresented(), gpTweakGui->GetEchoBigRingScale(),
+#else
           player->GetEchoPulsePhase(), gpTweakGui->GetEchoBigRingScale(),
+#endif
           gpTweakGui->GetEchoBigRingFadeStart(), gpTweakGui->GetEchoAuraSmallSize(),
           gpTweakGui->GetEchoAuraBigSize(), id.Value());
       break;
@@ -1215,6 +1220,9 @@ void CStateManager::RenderAreaActors(bool& deferPlayerRender, CEchoEmitter*& emi
 #endif
       if (CEchoEmitter* emitter = actor->EchoEmitter()) {
         emitter->SetNextEmitter(emitters);
+#ifdef TARGET_PC
+        emitter->PortSetOwner(actor);
+#endif
         emitters = emitter;
       }
     }
@@ -1439,6 +1447,10 @@ void CStateManager::DrawWorld(const CInGameGuiManagerSet& gui) {
   gpRender->SetRequestedMaterialMode(visor == CPlayerState::kPV_Dark ? 1 : 0);
   SetupParticleDrawMask();
   SetParticleAlphaUpdate(visor == CPlayerState::kPV_Echo);
+#ifdef TARGET_PC
+  PortEchoEffects::Begin(visor == CPlayerState::kPV_Echo && PortVr::VrImmersive());
+  PortEchoEffects::SetFogMode(gpTweakGui->GetEchoFogMode());
+#endif
 
 #ifdef TARGET_PC
   // F1 > Debug > Rendering > Collision "Only": nothing of the world is drawn but Samus and the
@@ -1538,6 +1550,9 @@ void CStateManager::DrawWorld(const CInGameGuiManagerSet& gui) {
     CScopedProfiler fluidProfile(rstl::string_l("*FluidPlaneManagerEndFrame"), true);
     mFluidPlaneManager->EndFrame();
     gpRender->SetWorldFog(kRFM_None, 0.f, 1.f, CColor::Black());
+#ifdef TARGET_PC
+    PortEchoEffects::SetFogMode(kRFM_None);
+#endif
   }
   {
     CScopedProfiler gunProfile(rstl::string_l("*PlayerGun"), true);
@@ -1591,8 +1606,18 @@ void CStateManager::DrawWorld(const CInGameGuiManagerSet& gui) {
     DrawDarkVisor(gui);
     break;
   case CPlayerState::kPV_Echo:
+#ifdef TARGET_PC
+    // PortVr: it also draws the effects held back until now (port_echo_effects.h).
+    SetupParticleDrawMask();
+    SetParticleAlphaUpdate(true);
+#endif
     gpRender->DrawScreenFilter(gpTweakGui->GetEchoBaseColor(), gpTweakGui->GetEchoOutlineColor(),
                                gpTweakGui->GetEchoRingColor());
+#ifdef TARGET_PC
+    SetParticleAlphaUpdate(false);
+    CParticleGen::sDrawFlags = 0;
+    CParticleGen::sDrawMask = 0;
+#endif
     RenderEchoEmitters(emitters);
     break;
   default:

@@ -12,6 +12,7 @@
 #include "MetroidPrime/PortEfbCopy.hpp"
 #include "MetroidPrime/Tweaks/CTweakGui.hpp"
 #include "MetroidPrime/Tweaks/CTweakGuiColors.hpp"
+#include "port_echo_effects.h"
 #include "vr/vr_view.h"
 #include "vr/vr_visibility.h"
 #include <aurora/gfx.h>
@@ -2138,6 +2139,15 @@ void CCubeRenderer::DrawScreenFilter(const CColor& color0, const CColor& color1,
   GXSetAlphaUpdate(false);
   GXPixModeSync();
   GenerateScreenMipmaps(1, false);
+#ifdef TARGET_PC
+  const bool portEffects = PortEchoEffects::End();
+  if (portEffects) {
+    SetupCGraphicsStates();
+    PortEchoEffects::DrawPicture();
+    SetupRendererStates(true);
+    GXSetAlphaUpdate(false);
+  }
+#endif
   GetScreenMipInfo(width, height, 1, GX_TF_I8, &mipSize, &mipWidth, &mipHeight);
   GXTexObj texture;
   GXInitTexObj(&texture, CGraphics::GetDolphinSpareBuffer(), mipWidth, mipHeight, GX_TF_I8,
@@ -2190,14 +2200,37 @@ void CCubeRenderer::DrawScreenFilter(const CColor& color0, const CColor& color1,
   CGX::SetTevKAlphaSel(GX_TEVSTAGE3, GX_TEV_KASEL_8_8);
   CGX::SetTevAlphaOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, true, GX_TEVPREV);
   CGX::SetTevOrder(GX_TEVSTAGE3, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR_NULL);
+#ifdef TARGET_PC
+  // Port: the last stage alone sets the alpha. The others would keep what the draw before had, a
+  // pipeline of its own for each, and a new one shows the picture without its outlines until it is
+  // compiled.
+  for (int i = 0; i < 3; ++i) {
+    const GXTevStageID stage = static_cast< GXTevStageID >(i);
+    CGX::SetTevAlphaIn(stage, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
+    CGX::SetTevAlphaOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, true, GX_TEVPREV);
+  }
+#endif
   CGX::SetAlphaCompare(GX_ALWAYS, 0, GX_AOP_OR, GX_ALWAYS, 0);
   CGX::SetNumTevStages(4);
   CGX::SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_TEX0, GX_IDENTITY, false, GX_PTIDENTITY);
   CGX::SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX3x4, GX_TG_TEX1, GX_IDENTITY, false, GX_PTIDENTITY);
   CGX::SetTexCoordGen(GX_TEXCOORD2, GX_TG_MTX3x4, GX_TG_TEX2, GX_IDENTITY, false, GX_PTIDENTITY);
   CGX::SetNumTexGens(3);
-  const float offsetU[3] = {2.f / mipWidth, -2.f / mipWidth, 0.f};
-  const float offsetV[3] = {2.f / mipHeight, -2.f / mipHeight, 0.f};
+  float tapU = 2.f / mipWidth;
+  float tapV = 2.f / mipHeight;
+#ifdef TARGET_PC
+  // PortVr: the outlines are as wide as these taps are apart, and both they and the scan lines below
+  // are a part of the picture. An eye's picture takes in more than twice the TV's view, so there they
+  // came out more than twice as coarse: outlines filled what they should trace. Same angles as on
+  // the TV instead, the same in both eyes.
+  float portPatternAcross = 1.f;
+  float portPatternDown = 1.f;
+  PortVr::VrScreenPatternScale(portPatternAcross, portPatternDown);
+  tapU *= portPatternAcross;
+  tapV *= portPatternDown;
+#endif
+  const float offsetU[3] = {tapU, -tapU, 0.f};
+  const float offsetV[3] = {tapV, -tapV, 0.f};
   CGX::SetBlendMode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
   CGX::SetZMode(false, GX_ALWAYS, false);
   CGX::Begin(GX_TRIANGLEFAN, GX_VTXFMT0, 4);
@@ -2218,6 +2251,12 @@ void CCubeRenderer::DrawScreenFilter(const CColor& color0, const CColor& color1,
   GXTexCoord2f32(1.f + offsetU[1], offsetV[1]);
   GXTexCoord2f32(1.f + offsetU[2], offsetV[2]);
   CGX::End();
+#ifdef TARGET_PC
+  if (portEffects) {
+    PortEchoEffects::DrawOutlines(color1, tapU, tapV);
+    CGX::SetStandardTevColorAlphaOp(GX_TEVSTAGE0);
+  }
+#endif
 
   mScanRamp.Load(GX_TEXMAP0, CTexture::kCM_Repeat);
   CGX::SetTevKColor(GX_KCOLOR0, color2.GetGXColor());
@@ -2236,8 +2275,13 @@ void CCubeRenderer::DrawScreenFilter(const CColor& color0, const CColor& color1,
       {GX_VA_NULL, GX_NONE},
   };
   CGX::SetVtxDescv(oneTexDesc);
+#ifdef TARGET_PC
+  const float rampWidth = width * 0.125f / portPatternAcross;
+  const float rampHeight = height * 0.125f / portPatternDown;
+#else
   const float rampWidth = width * 0.125f;
   const float rampHeight = height * 0.125f;
+#endif
   CGX::SetDstAlpha(true, 0);
   GXSetAlphaUpdate(true);
   CGX::Begin(GX_TRIANGLEFAN, GX_VTXFMT0, 4);

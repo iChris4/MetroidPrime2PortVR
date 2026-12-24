@@ -79,6 +79,10 @@ bool VrParticlesFaceHead() noexcept;
 // largest left/right and up/down of both eyes' fields of view. False when not
 // immersive or unknown. Visor effects spread their spawns over it.
 bool VrEyeTangents(float& tanHalfWidth, float& tanHalfHeight) noexcept;
+// What a detail that the game sizes as a part of the TV picture must be multiplied by to cover the
+// same angle in an eye's picture (vr_screen_pattern.h). False, and the values stay, when not
+// immersive or unknown.
+bool VrScreenPatternScale(float& across, float& down) noexcept;
 
 // Replaces `frustum` with the head-facing cone of the settings' culling angle
 // when immersive and culling is enabled; false leaves it alone.

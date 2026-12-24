@@ -8,6 +8,9 @@
 
 class CStateManager;
 class CColor;
+#ifdef TARGET_PC
+class CActor;
+#endif
 
 class CEchoEmitter {
 public:
@@ -43,6 +46,10 @@ public:
   bool IsPendingDeletion() const { return mPendingDeletion; }
   void SetActive(bool active) { mActive = active; } // Guessed name.
   void SetNextEmitter(CEchoEmitter* next) { mNextEmitter = next; }
+#ifdef TARGET_PC
+  // Port: whose waves these are, set for each frame together with the next emitter.
+  void PortSetOwner(const CActor* owner) { mPortOwner = owner; }
+#endif
 
 private:
   // Guessed names for native runtime helpers.
@@ -69,6 +76,9 @@ private:
   bool mActive : 1;
   bool mPendingDeletion : 1;
   CEchoEmitter* mNextEmitter;
+#ifdef TARGET_PC
+  const CActor* mPortOwner;
+#endif
 };
 CHECK_SIZEOF(CEchoEmitter, 0x64)
 NESTED_CHECK_SIZEOF(CEchoEmitter, SProjection, 0x3c)
