@@ -118,7 +118,7 @@ hp, hp_max, visor, beam, freecam) for scripts.
 - `layers` — the current area's script layers: number, on or off, name (`layer <n>` streams one in)
 - `pipeuse start|take|stop` — a tap on the pipelines draws look up: `take` prints their hashes since the last take, 16 a line as `pipeline_cache.db` has them; the shader tour's measure of a step
 - `covdump` — coverage build: write the gcov counters now (and zero them)
-- `rezbit [start|stop]` — player 0's Rezbit virus state (0 none, 1 infected, 2 recovering, 3 recovered); `start` infects the suit as a Rezbit's virus attack does (L+R+B recovers), `stop` clears it
+- `rezbit [start|stop]` — player 0's Rezbit virus state (0 none, 1 infected, 2 recovering, 3 recovered); `start` infects the suit as a Rezbit's virus attack does (L+R+B recovers; with the VR controllers, both triggers and A), `stop` clears it
 - `hurt <id> <amount> [weapon] damage an object as a shot would (weapon 0 = power beam)`
 - `frame` — the game updates run so far (what MP2_FRAMES counts)
 - `fsm <id> <state>` — force a patterned actor's AI state by name (as `obj` prints it; FSM2 sub-machines too; an unknown name lists the valid ones)

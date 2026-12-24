@@ -12,6 +12,7 @@
 #include "vr/vr_beam_wheel.h"
 #include "vr/vr_directional_move.h"
 #include "vr/vr_dodge_flick.h"
+#include "vr/vr_rezbit_reboot.h"
 #include "vr/vr_rumble.h"
 #include "vr/vr_settings.h"
 #include "vr/vr_snap_turn.h"
@@ -111,6 +112,9 @@ BallJump::FlickDetector g_flick;
 // The lock-on dodge's flick (vr_dodge_flick.h), and until when one stands (0: none). Game thread.
 DodgeFlick::Detector g_dodge;
 double g_dodge_until = 0.0;
+// The Rezbit virus's reboot (vr_rezbit_reboot.h), and whether its three controls are held. Game thread.
+RezbitReboot::Tracker g_reboot;
+bool g_reboot_held = false;
 
 // PADControlMotor's hook. While the headset controllers own port 0, its motor
 // drives their haptics, on or off as PrimedGun's GCPad::SetOutput fed them,
@@ -189,57 +193,6 @@ bool GripPressed(const OpenXRControllerState& hand, const std::string& profile, 
     return hand.squeeze_click || hand.squeeze_value > 0.5f;
 }
 
-// PrimedGun Echoes: the Rezbit reboot's three controls (VrRezbitRebootText), lock, shoot and
-// jump as the gameplay layout binds them, in the custom layout's numbering
-// (vr_controller_layout.h) so one reader serves both layouts.
-struct RebootControls {
-    int lock = 0;
-    int shoot = 0;
-    int jump = 0;
-};
-RebootControls RebootBindings(const PortVrSettings& settings) noexcept {
-    RebootControls controls;
-    if (settings.custom_layout_enabled) {
-        controls.lock = settings.custom_lock;
-        controls.shoot = settings.custom_shoot;
-        controls.jump = settings.custom_jump != 0 ? settings.custom_jump : settings.custom_jump_extra;
-        return controls;
-    }
-    constexpr int kHand = ControllerLayout::ControlsPerHand;
-    const int weapon = settings.use_right_hand ? 1 : 0;
-    const int look = settings.directional_movement_use_right_stick ? 0 : 1;
-    controls.lock = (1 - weapon) * kHand + 3;  // the off trigger
-    controls.shoot = weapon * kHand + 3;       // the weapon trigger
-    controls.jump = settings.combat_jump_use_primary_button ? weapon * kHand + 1  // A / X
-                                                            : look * kHand + 8;   // look stick up
-    return controls;
-}
-
-// The reboot on the pad: L from lock, B from jump, and R from shoot while lock is held (the
-// gameplay layout's shoot is the game's A, and a lone R would be the game's free aim). In
-// gameplay that only adds R; in Morph Ball the classic layout's L, R and B come from other
-// controls, so the reboot's are added there too.
-void ApplyRezbitReboot(const OpenXRControllerState& left, const OpenXRControllerState& right,
-                       const PortVrSettings& settings, PADStatus& pad) {
-    const std::array<OpenXRControllerState, 2> hands{left, right};
-    const RebootControls controls = RebootBindings(settings);
-    const ControllerLayout::Thresholds thresholds =
-        settings.custom_layout_enabled ? ControllerLayout::Thresholds(settings) : ControllerLayout::Thresholds();
-    const bool lock = ControllerLayout::Pressed(hands, controls.lock, thresholds);
-    if (lock) {
-        pad.button |= PAD_TRIGGER_L;
-        pad.triggerLeft = kTriggerFull;
-        if (ControllerLayout::Pressed(hands, controls.shoot, thresholds)) {
-            pad.button |= PAD_TRIGGER_R;
-            pad.triggerRight = kTriggerFull;
-        }
-    }
-    if (ControllerLayout::Pressed(hands, controls.jump, thresholds)) {
-        pad.button |= PAD_BUTTON_B;
-        pad.analogB = kTriggerFull;
-    }
-}
-
 // The controller family whose button names apply, numbered as the launcher's "Controller type /
 // button labels" (vr_custom_label_profile): 0 Quest / Touch / Pico, 1 Valve Index, 2 HTC Vive
 // wands, 3 PSVR2, 4 Steam Frame, 5 generic OpenXR, 6 WMR / Reverb. The default layout reads it
@@ -253,7 +206,13 @@ int LabelFamily(const std::string& profile) {
     return 0;
 }
 
-// A control's name for the game's own text (the HUD memo font): "Left trigger", "Right A button".
+// The Rezbit reboot's controls. The wands and the WMR controllers have no A / X button.
+RezbitReboot::Controls RebootControls(const PortVrSettings& settings, const std::array<std::string, 2>& profiles) {
+    const int family = LabelFamily(profiles[settings.use_right_hand ? 1 : 0]);
+    return RezbitReboot::Bindings(settings, family != 2 && family != 6);
+}
+
+// A control's name for the game's own text (the HUD memo font): "Left trigger", "A".
 std::wstring ControlName(int binding, int family) {
     switch (binding) {
     case 33: return L"Right X button"; // Steam Frame
@@ -270,19 +229,19 @@ std::wstring ControlName(int binding, int family) {
     std::wstring name = right ? L"Right " : L"Left ";
     if (part == 1 || part == 2) {
         const bool primary = part == 1;
+        // Each hand's buttons bear their own letter or shape on Touch, PSVR2 and the Steam Frame:
+        // no side needed.
         switch (family) {
-        case 0: name += primary ? (right ? L"A" : L"X") : (right ? L"B" : L"Y"); break;
-        case 1: name += primary ? L"A" : L"B"; break;
-        case 3: name += primary ? (right ? L"Cross" : L"Square") : (right ? L"Circle" : L"Triangle"); break;
+        case 0: return primary ? (right ? L"A" : L"X") : (right ? L"B" : L"Y");
+        case 1: return name + (primary ? L"A button" : L"B button");
+        case 3: return primary ? (right ? L"Cross" : L"Square") : (right ? L"Circle" : L"Triangle");
         case 4:
             if (!right) {
                 return name + (primary ? L"D-pad down" : L"D-pad up");
             }
-            name += primary ? L"A" : L"B";
-            break;
+            return primary ? L"A" : L"B";
         default: return name + (primary ? L"primary button" : L"secondary button");
         }
-        return name + L" button";
     }
     // The Vive wand has a trackpad where the others have a stick.
     const wchar_t* stick = family == 2 ? L"trackpad" : L"stick";
@@ -580,6 +539,8 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         g_move = {};
         g_flick.Reset();
         g_dodge.Reset();
+        g_reboot.Reset();
+        g_reboot_held = false;
         g_gameplay_samples = 0;
         return;
     }
@@ -636,6 +597,19 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
     const bool grips_ready = g_gameplay_samples >= kGripGraceSamples;
 
     const uint32_t weapon_hand = settings.use_right_hand ? 1u : 0u;
+    // The Rezbit virus's reboot, on foot and in Morph Ball (not in a menu). It is not on the pad:
+    // the game's B there is a jump. A held back third button is let go for everything below.
+    const RezbitReboot::Controls reboot_controls = RebootControls(settings, snapshot.interaction_profiles);
+    const RezbitReboot::Output reboot = g_reboot.Update(
+        rezbit_virus && (gameplay || morph_ball), snapshot.controllers, reboot_controls,
+        settings.custom_layout_enabled ? ControllerLayout::Thresholds(settings) : ControllerLayout::Thresholds());
+    if (reboot.reboot && !g_reboot_held) {
+        PortLog::Write("[vr] rezbit reboot: both triggers and control %d\n", reboot_controls.button);
+    }
+    g_reboot_held = reboot.reboot;
+    if (reboot.held_back && reboot_controls.button == static_cast<int>(weapon_hand) * ControllerLayout::ControlsPerHand + 1) {
+        snapshot.controllers[weapon_hand].primary = false;
+    }
     unsigned wristOwned = 1u; // Combat visor is always available.
     if (mgr && mgr->GetPlayerState(0)) {
         // PrimedGun Echoes: Echoes' visors take the Metroid Prime bits by number (CPlayerState::EPlayerVisor:
@@ -839,9 +813,10 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
             ApplyScrewAttackJump(left, right, weapon_hand, settings, pad);
         }
     }
-    // The Rezbit virus's reboot, on foot and in Morph Ball (not in a menu, where B backs out).
-    if (rezbit_virus && (gameplay || morph_ball)) {
-        ApplyRezbitReboot(left, right, settings, pad);
+    // The Rezbit reboot's third button on a controller without an A: the jump control, held back.
+    if (gameplay && reboot.held_back && reboot_controls.button_jumps) {
+        pad.button &= ~PAD_BUTTON_B;
+        pad.analogB = 0;
     }
     // The beam wheel owns the weapon hand's B while it is held; the orbit lock
     // keeps its L (the game does the locking) and the pad's C-stick is free.
@@ -907,6 +882,8 @@ bool VrTakeDodgeFlick() noexcept {
     return true;
 }
 
+bool VrRezbitReboot() noexcept { return g_reboot_held; }
+
 void VrNoteInGameMenu(bool open) noexcept { g_in_game_menu = open; }
 
 float VrTakeSnapTurn() noexcept {
@@ -962,12 +939,11 @@ bool VrRezbitRebootText(const wchar_t* text, std::wstring& out) {
         return false;
     }
     const PortVrSettings settings = GetVrSettings();
-    const RebootControls controls = RebootBindings(settings);
-    int family = settings.custom_label_profile;
-    if (!settings.custom_layout_enabled) {
-        const OpenXRInputSnapshot snapshot = OpenXRGetInputSnapshot();
-        family = LabelFamily(snapshot.interaction_profiles[settings.use_right_hand ? 1 : 0]);
-    }
+    const OpenXRInputSnapshot snapshot = OpenXRGetInputSnapshot();
+    const RezbitReboot::Controls controls = RebootControls(settings, snapshot.interaction_profiles);
+    const int family = settings.custom_layout_enabled
+                           ? settings.custom_label_profile
+                           : LabelFamily(snapshot.interaction_profiles[settings.use_right_hand ? 1 : 0]);
     // G2ME01: "&image=967A3516; + &image=D89B9F7C; + &image=SI,0.70,0.68,53B7AC95; to reboot
     // system." The texture id is a tag's last field.
     const std::wstring source(text);
@@ -990,7 +966,7 @@ bool VrRezbitRebootText(const wchar_t* text, std::wstring& out) {
         const uint32_t button = PortPrompts::PromptButtonForAsset(id);
         const int binding = button == PAD_TRIGGER_L ? controls.lock
                             : button == PAD_TRIGGER_R ? controls.shoot
-                            : button == PAD_BUTTON_B ? controls.jump : -1;
+                            : button == PAD_BUTTON_B ? controls.button : -1;
         if (binding >= 0) {
             result += ControlName(binding, family);
             replaced = true;

@@ -114,11 +114,13 @@ void VrRequestDodgeFlick() noexcept;
 int VrTakeWristVisorRequest() noexcept;
 
 // PrimedGun Echoes: the Rezbit virus's reboot (CHintState's kBHT_TriggersAndB) wants L, R and B
-// held together. While the virus is in, VrPadUpdate makes them from lock, shoot (R only with lock
-// held, so a lone shot never holds the game's R) and jump, in Morph Ball too. This rewrites its
-// memo ("L + R + B to reboot system.") to match: each `&image=` tag on a GameCube L, R or B
-// prompt texture becomes the name of that headset control ("Left trigger"). False, `out`
-// untouched, unless the headset controllers own port 0. Game thread.
+// held together. The headset controllers make it with lock, shoot and the A button instead
+// (vr_rezbit_reboot.h), in Morph Ball too, and never through the pad, whose B would make Samus
+// jump: this is whether they hold it. Game thread.
+bool VrRezbitReboot() noexcept;
+// Rewrites the virus's memo ("L + R + B to reboot system.") to match: each `&image=` tag on a
+// GameCube L, R or B prompt texture becomes the name of that headset control ("Left trigger").
+// False, `out` untouched, unless the headset controllers own port 0. Game thread.
 bool VrRezbitRebootText(const wchar_t* text, std::wstring& out);
 
 } // namespace PortVr

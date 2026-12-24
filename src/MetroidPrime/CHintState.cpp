@@ -4,6 +4,10 @@
 #include "MetroidPrime/CControlMapper.hpp"
 #include "rstl/algorithm.hpp"
 
+#ifdef TARGET_PC
+#include "vr/vr_pad.h"
+#endif
+
 CHintState::CHintState(TUniqueId hint, int priority, float timer,
                        CGameHint::EBreakHintType breakType, uint requiredPresses, float unknown30,
                        CGameHint::SCallback onExpire, CGameHint::SCallback onBreak,
@@ -90,6 +94,12 @@ const bool CHintState::ProcessInput(const CFinalInput& input, const CControlMapp
     if (input.DLTrigger() && input.DRTrigger() && input.DB()) {
       broken = true;
     }
+#ifdef TARGET_PC
+    // PrimedGun Echoes: the headset controllers' own combination, which presses no B.
+    if (input.ControllerNumber() == 0 && PortVr::VrRezbitReboot()) {
+      broken = true;
+    }
+#endif
     break;
   case CGameHint::kBHT_Unknown5:
   default:

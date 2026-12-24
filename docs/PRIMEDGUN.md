@@ -1,3 +1,32 @@
+## The Rezbit reboot is both triggers and A, without a jump (2026-12-24)
+
+Reported by the player: the combination that clears a Rezbit's virus in VR (left trigger, right
+trigger and jump, since 2026-11-04) makes Samus jump. The pad really carried the game's L + R + B
+there, and B is the jump.
+
+In VR it is now both triggers and the A button (X with the cannon in the left hand), on foot and in
+Morph Ball, and the prompt says so: "Left trigger + Right trigger + A to reboot system." With a
+custom layout the triggers are whatever locks and shoots. The code is
+`platform/include/vr/vr_rezbit_reboot.h`:
+
+- The combination no longer goes through the pad. `VrPadUpdate` reads the three controls and
+  `CHintState` asks it (`PortVr::VrRezbitReboot`), so there is no B and no R to act on.
+- A does nothing else while it is held with a trigger, from the first tenth of the trigger's travel,
+  and until it is let go: no jump where A jumps (A BUTTON JUMP, a custom layout), no bomb.
+  Where A jumps and is pressed before either trigger moves, that press is still a jump.
+- Vive wands and Windows Mixed Reality controllers have no A. The jump control stays the third
+  button there, held back the same way.
+- The jump on the look stick works as usual while the virus is in.
+
+A gamepad and the keyboard keep the game's own L + R + B, with its jump. Prime 1 has no Rezbits.
+New test: `port_vr_rezbit_reboot_tests`.
+
+Checked on the PC in the stand-in headset (Sanctuary Fortress, `rezbit start`), pressing its virtual
+controls: the old combination rebooted and lifted Samus 3.73 m, a full jump; the new one reboots
+with 0.00 m, by default, with A BUTTON JUMP on, on Vive wands and in Morph Ball (no bomb either).
+One trigger with A, or both without it, does nothing, and ordinary jumps before and after still
+reach 3.73 m. No new draws, so the shader list is unchanged. The player confirmed it in the headset.
+
 ## The Echo Visor's puzzle icons all round the player (2026-12-24)
 
 Reported by the player: the icons of the Echo Visor puzzles (keys, locks, gates, targets) vanish
