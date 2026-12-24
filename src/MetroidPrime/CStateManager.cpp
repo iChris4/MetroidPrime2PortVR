@@ -4764,6 +4764,10 @@ void CStateManager::Update(float inputDt, CArchitectureQueue& queue) {
 
   if (mGameState != kGS_Paused && dt > FLT_EPSILON) {
     PreThinkObjects(dt);
+#ifdef TARGET_PC
+    // Port: the console's `hurt` on the player, after the reset of the last update's damage.
+    PortConsole::DealPlayerHits(*this);
+#endif
     mFluidPlaneManager->Update(dt);
   }
   if (mGameState == kGS_Running) {

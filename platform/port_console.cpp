@@ -5093,6 +5093,16 @@ void CmdRezbit(CStateManager& mgr, const Args& args, std::string& out) {
 // EWeaponType the vulnerability tables use; 0 is the power beam. No damager object, so the damage
 // takes the target's plain vulnerability and no directional bonus (CStateManager::ApplyDamage reads
 // the weapon mode only to reject kWT_None).
+// `hurt` on the player, dealt inside the next update (DealPlayerHits). The commands run before
+// CPlayer::PreThink, which clears the update's damage record: a hit dealt here takes the energy but
+// the game never reacts to it (no flash, no damage ring, no sound).
+struct PlayerHit {
+  TUniqueId target;
+  TUniqueId source;
+  CDamageInfo damage;
+};
+std::vector< PlayerHit > sPlayerHits;
+
 void CmdHurt(CStateManager& mgr, const Args& args, std::string& out) {
   if (args.size() < 3) {
     Usage();
@@ -5107,12 +5117,30 @@ void CmdHurt(CStateManager& mgr, const Args& args, std::string& out) {
     Fail("amount must be > 0");
     return;
   }
-  const int type = args.size() > 3 ? ArgToInt(args[3], 0) : 0;
+  const int type = args.size() > 3 && args[3] != "from" ? ArgToInt(args[3], 0) : 0;
+  // The object that hits: where it stands is the side the player's HUD shows the hit on.
+  TUniqueId source = kInvalidUniqueId;
+  for (size_t i = 3; i + 1 < args.size(); ++i) {
+    if (args[i] == "from") {
+      const CEntity* from = ResolveObject(mgr, args[i + 1]);
+      if (from == nullptr) {
+        return;
+      }
+      source = from->GetUniqueId();
+    }
+  }
   const TUniqueId uid = ent->GetUniqueId();
-  mgr.ApplyDamage(kInvalidUniqueId, uid, kInvalidUniqueId,
-                  CDamageInfo(CWeaponMode(static_cast< EWeaponType >(type)), amount, 0.f, 0.f),
-                  CMaterialFilter::GetPassEverything(), CVector3f::Zero());
+  const CDamageInfo damage(CWeaponMode(static_cast< EWeaponType >(type)), amount, 0.f, 0.f);
   char line[128];
+  if (TCastToConstPtr< CPlayer >(ent) != nullptr) {
+    sPlayerHits.push_back({uid, source, damage});
+    std::snprintf(line, sizeof(line), "hurt u%04x %.0f (weapon %d) in the next update\n", uid.value,
+                  amount, type);
+    out += line;
+    return;
+  }
+  mgr.ApplyDamage(source, uid, kInvalidUniqueId, damage, CMaterialFilter::GetPassEverything(),
+                  CVector3f::Zero());
   std::snprintf(line, sizeof(line), "hurt u%04x %.0f (weapon %d)\n", uid.value, amount, type);
   out += line;
   const CActor* actor = TCastToConstPtr< CActor >(ent);
@@ -6339,7 +6367,8 @@ const CommandSpec kCommands[] = {
     {"rezbit", CmdRezbit,
       "rezbit [start|stop]         player 0's Rezbit virus state; start infects the suit, stop clears it\n"},
     {"hurt", CmdHurt,
-      "hurt <id> <amount> [weapon] damage an object as a shot would (weapon 0 = power beam)\n"},
+      "hurt <id> <amount> [weapon] [from <id>] damage an object as a shot would (weapon 0 = power "
+      "beam), hit by the object after `from`\n"},
     {"frame", CmdFrame,
       "frame                       the game updates run so far (what MP2_FRAMES counts)\n"},
     {"fsm", CmdFsm,
@@ -6657,6 +6686,15 @@ void Tick(CStateManager& mgr) {
   sTickedSinceIdle = true;
   RunCommands(mgr);
   DropUnplayableBodyCmds(mgr, nullptr);
+}
+
+void DealPlayerHits(CStateManager& mgr) {
+  const std::vector< PlayerHit > hits = std::move(sPlayerHits);
+  sPlayerHits.clear();
+  for (const PlayerHit& hit : hits) {
+    mgr.ApplyDamage(hit.source, hit.target, kInvalidUniqueId, hit.damage,
+                    CMaterialFilter::GetPassEverything(), CVector3f::Zero());
+  }
 }
 
 void IdleTick(CStateManager& mgr) {

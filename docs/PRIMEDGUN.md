@@ -1,3 +1,31 @@
+## The damage ring at the HUD's depth, on the attacker's side (2026-12-24)
+
+Reported by the player: the red arc round the view when Samus is hit shows at the wrong depth in VR.
+
+The arc is part of a ring that `CSamusHud::Draw` draws flat (orthographic), on the HUD's head-locked
+route. That route gives a flat draw the same place in both eyes' pictures, and those are not centred
+alike: the arc was about 440 pixels away from where the eyes could join it. Same fault as the Rezbit
+boot text had, same remedy: the ring is laid on the HUD's plane
+(`AURORA_STEREO_ROUTE_HEAD_LOCKED_2D`), so it has the HUD's depth and follows HUD DISTANCE, HUD SIZE
+and the HUD offsets. Two more things:
+
+- The side was worked out from the game camera, which keeps the body's facing. With the head turned
+  60 degrees left, a hit from where the body faces was shown straight ahead instead of to the right.
+  It is now worked out from the head's view, and so is the HUD's jolt away from the hit.
+- The ring's size followed the width of the flat picture, so the mirror window's shape changed it.
+  In VR it has the TV's size against the HUD.
+
+The flat game is unchanged. Prime 1 has no such ring. No new draws, so the shader list is unchanged.
+
+For the check, the console's `hurt` takes `from <id>`, the object that hits, and a hit on the player
+is dealt inside the update (`PortConsole::DealPlayerHits`). Before, the player lost the energy but
+the game never reacted, because the update clears its damage record after the commands have run.
+
+Checked on the PC in the stand-in headset: hits from all four sides, the head turned 60 and 90
+degrees and looking down, the Echo and Dark Visors, HUD distances 0.03, 0.1 and 0.3. The ring's
+shift between the eyes was 1 pixel against 441 for the energy bar; it is now within 3 pixels of the
+bar's in the six pictures measured, at all three distances. The player confirmed it in the headset.
+
 ## The free arm goes away with the cannon in the Rezbit virus (2026-12-24)
 
 Reported by the player: while a Rezbit's virus is in, the arm cannon is hidden, as the game means

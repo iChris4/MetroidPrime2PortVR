@@ -2929,7 +2929,22 @@ void CSamusHud::Draw(const CStateManager& mgr, float alpha, uint helmetVisibilit
 #endif
   const rstl::pair< CVector2f, CVector2f > bounds =
       gpRender->SetViewportOrtho(true, -4096.f, 4096.f);
+#ifdef TARGET_PC
+  float pictureWidth = bounds.second.GetX() - bounds.first.GetX();
+  if (PortVr::VrImmersive()) {
+    // PrimedGun Echoes: the damage ring is an orthographic draw, which the head-locked route gives
+    // both eyes at the same place of their pictures. Those are not centred alike, so the ring stood
+    // apart from itself at no depth the eyes could find. On the HUD's plane it is at the HUD's
+    // depth and follows its size and place, as the boot text above. The HUD keeps the TV's layout
+    // there whatever the flat picture's shape, so the ring is sized by the TV's picture too.
+    AuroraSetStereoDrawRoute(AURORA_STEREO_ROUTE_HEAD_LOCKED_2D);
+    const float pictureHeight = CMath::AbsF(bounds.second.GetY() - bounds.first.GetY());
+    pictureWidth = rstl::min_val(pictureWidth, pictureHeight * (640.f / 448.f));
+  }
+  const float scale = pictureWidth * 0.125f;
+#else
   const float scale = (bounds.second.GetX() - bounds.first.GetX()) * 0.125f;
+#endif
   gpRender->SetModelMatrix(CTransform4f(CMatrix3f::Scale(scale), CVector3f::Zero()));
   const float innerRadius = 0.75f * gpTweakGui->GetHUDDamageIndicatorRadius();
   const float outerRadius = 1.25f * gpTweakGui->GetHUDDamageIndicatorRadius();
@@ -2959,6 +2974,11 @@ void CSamusHud::Draw(const CStateManager& mgr, float alpha, uint helmetVisibilit
   CGraphics::StreamEnd();
   CGraphics::SetCullMode(kCM_Front);
   CGraphics::SetDepthWriteMode(true, kE_LEqual, true);
+#ifdef TARGET_PC
+  if (PortVr::VrImmersive()) {
+    AuroraSetStereoDrawRoute(AURORA_STEREO_ROUTE_HEAD_LOCKED);
+  }
+#endif
 }
 
 void CSamusHud::DrawHelmet(const CStateManager& mgr, float cameraYOffset) const {
@@ -3018,6 +3038,16 @@ CSamusHud::EHudState CSamusHud::GetDesiredHudState(const CStateManager& mgr) con
   }
 }
 
+#ifdef TARGET_PC
+// PrimedGun Echoes: the view the HUD shows a hit's side in. The headset's HUD follows the head,
+// while the game camera keeps the body's facing: with the head turned, the damage ring pointed away
+// from the attacker by as much as the head was turned.
+static CTransform4f PortHitView(const CGameCamera& camera, int playerIndex) {
+  return playerIndex == 0 ? PortVr::VrHeadViewTransform(camera.GetTransform())
+                          : camera.GetTransform();
+}
+#endif
+
 CRelAngle CSamusHud::GetRelativeDirection(const CVector3f& position,
                                           const CStateManager& mgr) const {
   const CGameCamera* const camera = CCameraManager::CastGameCameratoFirstPersonCamera(
@@ -3025,7 +3055,11 @@ CRelAngle CSamusHud::GetRelativeDirection(const CVector3f& position,
   if (camera == nullptr) {
     return CRelAngle::FromRadians(0.f);
   }
+#ifdef TARGET_PC
+  const CVector3f localPosition = PortHitView(*camera, mPlayerIndex).TransposeMultiply(position);
+#else
   const CVector3f localPosition = camera->GetTransform().TransposeMultiply(position);
+#endif
   const CVector3f forward(0.f, 1.f, 0.f);
   const CVector3f flatPosition(localPosition.GetX(), localPosition.GetY(), 0.f);
   if (!flatPosition.CanBeNormalized()) {
@@ -3080,7 +3114,12 @@ void CSamusHud::ShowDamage(CVector3f position, float damage, float previousDamag
     const CGameCamera* const camera = CCameraManager::CastGameCameratoFirstPersonCamera(
         mgr.GetCameraManager(mPlayerIndex)->GetCurrentCamera(mgr, true));
     if (camera != nullptr) {
+#ifdef TARGET_PC
+      const CVector3f cameraToDamage =
+          PortHitView(*camera, mPlayerIndex).GetQuickInverse() * position;
+#else
       const CVector3f cameraToDamage = camera->GetTransform().GetQuickInverse() * position;
+#endif
       mShakeTranslationVelocity = previousDamage * gpTweakGui->GetHUDDamageJostleMagnitudeLinear() +
                                   gpTweakGui->GetHUDDamageJostleMagnitudeConstant();
       mShakeTranslationAmount = mShakeTranslationVelocity;
