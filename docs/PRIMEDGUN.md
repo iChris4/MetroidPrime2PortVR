@@ -1,3 +1,20 @@
+## The free arm goes away with the cannon in the Rezbit virus (2026-12-24)
+
+Reported by the player: while a Rezbit's virus is in, the arm cannon is hidden, as the game means
+it, but the free arm stays.
+
+The game puts the cannon away and blocks it (`CPlayerGunBase::AddGunDrawBlock`, which a turret uses
+too), and the free arm only knew menus, cutscenes and Morph Ball. `OffhandArm` now reads that block
+(`PortIsDrawBlocked`) and goes and comes back with the cannon, in the cannon's own times: about an
+eighth of a second out, 0.45 s in. It does so with the dissolve it already has toward the elbow,
+moved along the arm to past the fingertips, so there are no new shaders. The Scan Visor only lowers
+the cannon, and the arm stays there as before. With the quick panel open during the virus the arm
+comes back, because its finger presses the panel.
+
+Checked on the PC in the stand-in headset, tick by tick, with the cannon in either hand: both arms
+are gone within eight ticks and back together after the reboot. The forearm's inner plates show for
+a frame or two on the way. The player confirmed it in the headset.
+
 ## The Rezbit reboot is both triggers and A, without a jump (2026-12-24)
 
 Reported by the player: the combination that clears a Rezbit's virus in VR (left trigger, right

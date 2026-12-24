@@ -45,6 +45,7 @@
 #include "MetroidPrime/Player/CPlayer.hpp"
 #include "MetroidPrime/Player/CPlayerState.hpp"
 #include "MetroidPrime/Player/GunResNames.hpp"
+#include "MetroidPrime/Tweaks/CTweakPlayerGun.hpp"
 #include "MetroidPrime/Weapons/WeaponCommon.hpp"
 #include <algorithm>
 #include <array>
@@ -59,6 +60,10 @@ constexpr float kBaseOffhandModelScale = 2.f * .85f;
 // The native first-person upper arm measures ~37.4 cm at normal world scale.
 // Fit that hidden segment to ~31.8 cm without shrinking the hand or forearm.
 constexpr float kUpperArmLengthScale = .85f;
+// Put away with the cannon, the arm dissolves from the elbow to the fingertips. How far those are past
+// the last bones, in lengths of the elbow's own dissolve (45% of the forearm).
+constexpr float kPastLastBone = .3f;
+constexpr float kGunDrawTime = .45f; // seconds, CPlayerGunBase::DrawGun's
 struct OffhandArm::Impl {
   std::unique_ptr< CModelData > model;
   std::unique_ptr<CModelData> supportModel;
@@ -74,6 +79,7 @@ struct OffhandArm::Impl {
   float forearmTwist=0.f;
   int suit = -1;
   bool visible = false;
+  float putAway = 0.f; // 0 as ever, 1 gone
   bool mirrored = false;
   float squeeze = 0.f, trigger = 0.f, thumb = 0.f;
   CTransform4f transform = CTransform4f::Identity();
@@ -263,6 +269,13 @@ void OffhandArm::Update(CStateManager& mgr, float dt) {
   const auto settings = GetVrSettings();
   const float modelScale=kBaseOffhandModelScale*settings.arm_cannon_scale;
   const CPlayer& player = *mgr.GetPlayer(0);
+  // While the Rezbit virus is in, the game puts the cannon away and keeps it there: this arm goes and
+  // comes back with it, in the same times. The Scan Visor only lowers the cannon, and the arm stays.
+  // It also stays for the quick panel, which its finger presses.
+  const bool putAway = player.GetPlayerGun()->PortIsDrawBlocked() && !GetVrPadState().wrist_visible;
+  s.putAway = std::clamp(
+      s.putAway + (putAway ? dt / std::max(gpTweakPlayerGun->GetGunHolsterTime(), .01f)
+                           : -dt / kGunDrawTime), 0.f, 1.f);
   s.trace.Enable(settings.offhand_diagnostics);
   const auto tick = mgr.GetUpdateFrameIdx();
   s.shoulderContinuity.NoteMenu(VrGameMenuGeneration());
@@ -1119,7 +1132,7 @@ void OffhandArm::Update(CStateManager& mgr, float dt) {
 void OffhandArm::Render(const CStateManager& mgr, const CActorLights* lights,
                         const CTransform4f* heldView) const {
   const float modelScale=kBaseOffhandModelScale*state->sizeSetting;
-  if (!Visible() || !state->model)
+  if (!Visible() || !state->model || state->putAway >= 1.f)
     return;
 #ifdef MP_ENABLE_SMOKE_DRIVER
   static bool reportedRender = false;
@@ -1281,11 +1294,21 @@ void OffhandArm::Render(const CStateManager& mgr, const CActorLights* lights,
   // the wrist and hand stay opaque. The shader applies a smoothstep alpha band.
   const CVector3f normal = axis * (1.f / (.45f * axis.MagSquared()));
   const CVector3f start = visibleElbowWorld;
+  float dissolved = 0.f; // how far the dissolve has moved from the elbow, in its own lengths
+  if (state->putAway > 0.f) {
+    float reach = 0.f;
+    for (const auto& bone : layout.GetBodyPartSegIds()) {
+      if (presented.ContainsDataFor(bone))
+        reach = std::max(reach, CVector3f::Dot(normal,
+            drawTransform * (visiblePose.GetOffset(bone) * modelScale) - start));
+    }
+    dissolved = state->putAway * (reach + kPastLastBone);
+  }
   const CTransform4f& view = CGraphics::GetViewMatrix();
   const f32 fadePlane[4] = {CVector3f::Dot(view.GetColumn(kDX), normal),
                             CVector3f::Dot(view.GetColumn(kDZ), normal),
                             -CVector3f::Dot(view.GetColumn(kDY), normal),
-                            CVector3f::Dot(normal, view.GetTranslation() - start)};
+                            CVector3f::Dot(normal, view.GetTranslation() - start) - dissolved};
   // Black inside, as the forearm behind the cannon: the plain model in every visor.
   const auto inside=[&](const CModelFlags& pass) {
     state->model->Render(CModelData::kWM_Normal,drawTransform,nullptr,pass);

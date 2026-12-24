@@ -58,6 +58,10 @@ public:
   const CWorldShadow* GetWorldShadow() const;
   void AddGunDrawBlock();
   void RemoveGunDrawBlock();
+#ifdef TARGET_PC
+  // PortVr: the gun is put away and stays away: the Rezbit virus, a turret.
+  bool PortIsDrawBlocked() const { return mGunDrawBlockCount != 0; }
+#endif
   void UpdateTransform(CStateManager& mgr, const CVector3f& position, const CTransform4f& rotation,
                        CTransform4f& result);
   void UpdateGunHolster(const CFinalInput& input, CStateManager& mgr);
