@@ -1,3 +1,31 @@
+## The Echo Visor's lines and the light bubbles' ripple stay put (2026-12-24)
+
+Reported by the player: the Echo Visor's scan lines follow the head, where the pause screens' lines
+stay level with the horizon, and so does the ripple in a light bubble of Dark Aether seen from
+outside.
+
+Both are patterns the game lays across the whole picture (`CCubeRenderer::DrawScreenFilter` and
+`DrawDarkWorldFilter`): the visor's ramp texture, and the noise that bends the picture behind a
+bubble. Each eye's picture got them at the same place, so they turned with the head, and the ripple
+slid over the bubble. In the headset they are now drawn on a sphere around the viewer that is fixed
+in the world (`PortDrawWorldPattern`, on `AURORA_STEREO_ROUTE_SKY`, as the pause screens' lines):
+
+- The lines are level all round, half a degree each as on the TV.
+- The noise goes by direction. Its grain and how far it bends the picture are the TV's angles; both
+  were more than twice that before. It bends along the horizon, also with the head tilted. Each eye
+  still bends its own picture, through a screen-projecting texture matrix.
+
+The arithmetic is in `platform/include/vr/vr_screen_pattern.h`. The flat game is unchanged. Prime 1
+has neither the visor nor the bubbles.
+
+Checked on the PC in the stand-in headset with time stopped: a picture with the head turned 15
+degrees, looking 15 degrees up or tilted 25, turned back onto the one straight ahead. The lines were
+unrelated before (correlation 0) and match now (0.997 to 0.999). Inside a bubble the match went from
+0.94 to 0.99, about what resampling leaves. Also looking straight up and down, turning with the
+stick, and from inside a bubble. The bubbles' draw is a new shader: its rows, the Quest's among
+them, and the ones the test rooms brought are in the shader list, which now has 19946. The player
+confirmed both.
+
 ## The radar turns with the head (2026-12-24)
 
 Asked for by the player after the damage ring was made to follow the head: the radar on the

@@ -13,6 +13,7 @@
 #include "MetroidPrime/Tweaks/CTweakGui.hpp"
 #include "MetroidPrime/Tweaks/CTweakGuiColors.hpp"
 #include "port_echo_effects.h"
+#include "vr/vr_screen_pattern.h"
 #include "vr/vr_view.h"
 #include "vr/vr_visibility.h"
 #include <aurora/gfx.h>
@@ -66,6 +67,48 @@ void* NoiseTextureData(uint seed, size_t bytes) {
     }
   }
   return sNoise[seed % kFrames].data();
+}
+
+// PortVr: whether a pattern the game lays across the picture goes on a sphere around the viewer
+// instead: laid across an eye's picture it turns with the head. `projection` is the world's.
+bool PortPatternInWorld(const CGraphics::CProjectionState& projection) {
+  return PortVr::VrImmersive() && projection.IsPerspective();
+}
+
+// PortVr: draws that sphere with the current material: positions, and texture coordinates that grow
+// to the right and down from the given start, by so many repeats per radian. Each eye turns it with
+// the head only (AURORA_STEREO_ROUTE_SKY): no disparity, so it lies on whatever it is blended over.
+// `camera` is the view matrix of the world, `projection` its projection; the caller puts its own
+// back.
+void PortBeginWorldPattern(const CTransform4f& camera,
+                           const CGraphics::CProjectionState& projection) {
+  CGraphics::SetProjectionState(projection);
+  CGraphics::SetViewPointMatrix(camera);
+  CGraphics::SetModelMatrix(CTransform4f::Translate(camera.GetTranslation()) *
+                            CTransform4f::Scale(CVector3f(10.f, 10.f, 10.f)));
+}
+
+void PortDrawWorldPattern(int sides, int rings, float perRadianAround, float perRadianBelow,
+                          float startU, float startV) {
+  static const GXVtxDescList desc[] = {
+      {GX_VA_POS, GX_DIRECT},
+      {GX_VA_TEX0, GX_DIRECT},
+      {GX_VA_NULL, GX_NONE},
+  };
+  CGX::SetVtxDescv(desc);
+  AuroraSetStereoDrawRoute(AURORA_STEREO_ROUTE_SKY);
+  for (int ring = 0; ring < rings; ++ring) {
+    CGX::Begin(GX_TRIANGLESTRIP, GX_VTXFMT0, static_cast< ushort >(2 * (sides + 1)));
+    for (int side = 0; side <= sides; ++side) {
+      for (int edge = 0; edge < 2; ++edge) {
+        const PortVr::ShellVertex v = PortVr::WorldShellVertex(side, sides, ring + edge, rings);
+        GXPosition3f32(v.x, v.y, v.z);
+        GXTexCoord2f32(startU + perRadianAround * v.around, startV + perRadianBelow * v.below);
+      }
+    }
+    CGX::End();
+  }
+  AuroraSetStereoDrawRoute(AURORA_STEREO_ROUTE_WORLD);
 }
 } // namespace
 #endif
@@ -2219,10 +2262,10 @@ void CCubeRenderer::DrawScreenFilter(const CColor& color0, const CColor& color1,
   float tapU = 2.f / mipWidth;
   float tapV = 2.f / mipHeight;
 #ifdef TARGET_PC
-  // PortVr: the outlines are as wide as these taps are apart, and both they and the scan lines below
-  // are a part of the picture. An eye's picture takes in more than twice the TV's view, so there they
-  // came out more than twice as coarse: outlines filled what they should trace. Same angles as on
-  // the TV instead, the same in both eyes.
+  // PortVr: the outlines are as wide as these taps are apart, a part of the picture. An eye's
+  // picture takes in more than twice the TV's view, so there they came out more than twice as
+  // coarse and filled what they should trace. Same angles as on the TV instead, the same in both
+  // eyes.
   float portPatternAcross = 1.f;
   float portPatternDown = 1.f;
   PortVr::VrScreenPatternScale(portPatternAcross, portPatternDown);
@@ -2275,25 +2318,32 @@ void CCubeRenderer::DrawScreenFilter(const CColor& color0, const CColor& color1,
       {GX_VA_NULL, GX_NONE},
   };
   CGX::SetVtxDescv(oneTexDesc);
-#ifdef TARGET_PC
-  const float rampWidth = width * 0.125f / portPatternAcross;
-  const float rampHeight = height * 0.125f / portPatternDown;
-#else
   const float rampWidth = width * 0.125f;
   const float rampHeight = height * 0.125f;
-#endif
   CGX::SetDstAlpha(true, 0);
   GXSetAlphaUpdate(true);
-  CGX::Begin(GX_TRIANGLEFAN, GX_VTXFMT0, 4);
-  GXPosition3f32(0.f, 0.f, 0.f);
-  GXTexCoord2f32(0.f, 0.f);
-  GXPosition3f32(0.f, 0.f, height);
-  GXTexCoord2f32(0.f, rampHeight);
-  GXPosition3f32(width, 0.f, height);
-  GXTexCoord2f32(rampWidth, rampHeight);
-  GXPosition3f32(width, 0.f, 0.f);
-  GXTexCoord2f32(rampWidth, 0.f);
-  CGX::End();
+#ifdef TARGET_PC
+  if (PortPatternInWorld(oldProjection)) {
+    // PortVr: the scan lines stay level and put in the world while the head turns, as the pause
+    // screens' do (CPauseScreenBlur.cpp), each as high at the horizon as on the TV.
+    PortBeginWorldPattern(oldView, oldProjection);
+    PortDrawWorldPattern(
+        96, 24, PortVr::ShellRepeatsAround(height * 0.125f / PortVr::kTvPictureHeight),
+        height * 0.125f / PortVr::kTvPictureHeight, 0.f, 0.f);
+  } else
+#endif
+  {
+    CGX::Begin(GX_TRIANGLEFAN, GX_VTXFMT0, 4);
+    GXPosition3f32(0.f, 0.f, 0.f);
+    GXTexCoord2f32(0.f, 0.f);
+    GXPosition3f32(0.f, 0.f, height);
+    GXTexCoord2f32(0.f, rampHeight);
+    GXPosition3f32(width, 0.f, height);
+    GXTexCoord2f32(rampWidth, rampHeight);
+    GXPosition3f32(width, 0.f, 0.f);
+    GXTexCoord2f32(rampWidth, 0.f);
+    CGX::End();
+  }
   CGX::SetBlendMode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
   CGraphics::SetProjectionState(oldProjection);
   CGraphics::SetViewPointMatrix(oldView);
@@ -4261,7 +4311,30 @@ void CCubeRenderer::DrawDarkWorldFilter(float amount) {
   const float seconds = CGraphics::GetSecondsMod900();
   const float sine = amplitude * CMath::FastSinR(seconds);
   const float cosine = amplitude * CMath::FastCosR(seconds);
+#ifdef TARGET_PC
+  float matrix[2][3] = {{cosine, -sine, 0.f}, {0.75f * sine, 0.75f * cosine, 0.f}};
+  // PortVr: the noise that bends the picture inside a light bubble seen from outside covers the
+  // picture, so in the headset it turned with the head and slid over the bubble. It is laid around
+  // the viewer below; how far it bends the picture is a part of the picture as well (and coarser in
+  // an eye's, vr_screen_pattern.h), and goes along the horizon, not along a tilted head.
+  const bool portWorld = PortPatternInWorld(oldProjection);
+  if (portWorld) {
+    float across = 1.f;
+    float down = 1.f;
+    if (PortVr::VrScreenPatternScale(across, down) && height > 0) {
+      across *= 0.75f * static_cast< float >(width) / static_cast< float >(height);
+    }
+    const CTransform4f head = PortVr::VrHeadViewTransform(oldView);
+    for (int i = 0; i < 2; ++i) {
+      PortVr::HorizonToPicture(head.GetRight().GetZ(), head.GetUp().GetZ(), matrix[0][i],
+                               matrix[1][i]);
+      matrix[0][i] *= across;
+      matrix[1][i] *= down;
+    }
+  }
+#else
   const float matrix[2][3] = {{cosine, -sine, 0.f}, {0.75f * sine, 0.75f * cosine, 0.f}};
+#endif
   GXSetIndTexMtx(GX_ITM_0, matrix, -5);
   GXSetIndTexOrder(GX_INDTEXSTAGE0, GX_TEXCOORD1, GX_TEXMAP0);
   CGX::SetTevIndirect(GX_TEVSTAGE0, GX_INDTEXSTAGE0, GX_ITF_8, GX_ITB_STU, GX_ITM_0, GX_ITW_OFF,
@@ -4300,20 +4373,37 @@ void CCubeRenderer::DrawDarkWorldFilter(float amount) {
   const float scrollX = CMath::FastCosR(time / 15.f);
   const float scrollY = CMath::FastSinR(time / 20.f);
   const int topOffset = alignedTop - top;
-  CGX::Begin(GX_TRIANGLEFAN, GX_VTXFMT0, 4);
-  GXPosition3f32(0.f, 995.f, topOffset);
-  GXTexCoord2f32(0.f, 0.f);
-  GXTexCoord2f32(scrollX, scrollY);
-  GXPosition3f32(0.f, 995.f, topOffset + copyHeight);
-  GXTexCoord2f32(0.f, 1.f);
-  GXTexCoord2f32(scrollX, 1.f + scrollY);
-  GXPosition3f32(width, 995.f, topOffset + copyHeight);
-  GXTexCoord2f32(1.f, 1.f);
-  GXTexCoord2f32(1.f + scrollX, 1.f + scrollY);
-  GXPosition3f32(width, 995.f, topOffset);
-  GXTexCoord2f32(1.f, 0.f);
-  GXTexCoord2f32(1.f + scrollX, scrollY);
-  CGX::End();
+#ifdef TARGET_PC
+  if (portWorld) {
+    // The copy where each pixel lies in the eye's own picture (as PortDrawSpaceWarpWorld), the
+    // noise by direction, about as large as on the TV: one repeat for the TV picture's width and
+    // one for its height.
+    PortBeginWorldPattern(oldView, oldProjection);
+    CGX::SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_POS, GX_TEXMTX0, false, GX_PTIDENTITY);
+    CGX::SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, false, GX_PTIDENTITY);
+    CGraphics::PortLoadScreenProjectionTexMtx(GX_TEXMTX0);
+    AuroraSetStereoScreenTexMtx(GX_TEXMTX0, GX_PNMTX0);
+    PortDrawWorldPattern(24, 12, PortVr::ShellRepeatsAround(1.f / PortVr::kTvPictureWidth),
+                         1.f / PortVr::kTvPictureHeight, scrollX, scrollY);
+    AuroraSetStereoScreenTexMtx(GX_IDENTITY, GX_PNMTX0);
+  } else
+#endif
+  {
+    CGX::Begin(GX_TRIANGLEFAN, GX_VTXFMT0, 4);
+    GXPosition3f32(0.f, 995.f, topOffset);
+    GXTexCoord2f32(0.f, 0.f);
+    GXTexCoord2f32(scrollX, scrollY);
+    GXPosition3f32(0.f, 995.f, topOffset + copyHeight);
+    GXTexCoord2f32(0.f, 1.f);
+    GXTexCoord2f32(scrollX, 1.f + scrollY);
+    GXPosition3f32(width, 995.f, topOffset + copyHeight);
+    GXTexCoord2f32(1.f, 1.f);
+    GXTexCoord2f32(1.f + scrollX, 1.f + scrollY);
+    GXPosition3f32(width, 995.f, topOffset);
+    GXTexCoord2f32(1.f, 0.f);
+    GXTexCoord2f32(1.f + scrollX, scrollY);
+    CGX::End();
+  }
   CGraphics::SetProjectionState(oldProjection);
   CGraphics::SetViewPointMatrix(oldView);
   CGX::SetNumIndStages(0);
