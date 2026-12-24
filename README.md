@@ -41,6 +41,7 @@ package or release built from it.
 5. In game, tap the right stick to open the six-button quick panel. Touch a button with your
    other hand to choose a visor, open the map or pause. Hold the right stick to calibrate height.
    Click the left stick to open or close the VR menu. Custom controller layouts can reassign these.
+   **RECENTER** at the top of the VR menu makes where you look the game's forward, on PC and Quest.
 6. Use **Calibration** to place the arm cannon. **Cannon Textures** applies textures you import to
    the cannon.
 7. Use **Save Settings** after changing launcher options. **Play** also saves pending changes.
@@ -60,7 +61,8 @@ combat and grapple hover markers remain independent.
 Use **Calibration** in the launcher or VR menu to align the offhand, adjust shoulder height and
 set the shared arm/cannon size. The Samus cannon preset is the default; the Traditional preset
 remains available. Visor gestures are optional and disabled by default; the quick panel replaces
-the old wrist selector.
+the old wrist selector. With them on, the off-hand trigger pressed beside your head scans at once,
+until you let go.
 
 ## Supported discs and saves
 

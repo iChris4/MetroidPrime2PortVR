@@ -157,6 +157,7 @@
 
 #ifdef TARGET_PC
 #include "vr/vr_host.h" // PortVr (PrimedGun Echoes): the live game for the VR layer
+#include "vr/vr_pad.h"
 #include "vr/vr_view.h"
 #include "port_harness.h"
 #include "port_motion_watch.h"
@@ -4307,7 +4308,9 @@ static void ApplyHoldToggle(CFinalInput& input, CStateManager& mgr, uint control
                       orbit == CPlayer::kOS_ForcedOrbitObject || orbit == CPlayer::kOS_Grapple;
   const int index = player->GetPlayerIndex();
   const PortHoldToggle::Output outL = sLockOn.Update(
-      unmorphed && PortOverlay::LockOnToggle(index), heldL, pressL, locked, input.DeltaTime());
+      // PortVr: a quick scan presses and lets go of L itself (vr_quick_scan.h).
+      unmorphed && PortOverlay::LockOnToggle(index) && !(index == 0 && PortVr::VrQuickScanActive()), heldL,
+      pressL, locked, input.DeltaTime());
   if (sLockOn.Latched() || outL.held != heldL) {
     input.PortSetL(outL.held, outL.pressed);
   }

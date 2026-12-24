@@ -12,8 +12,10 @@
 #include "vr/vr_beam_wheel.h"
 #include "vr/vr_directional_move.h"
 #include "vr/vr_dodge_flick.h"
+#include "vr/vr_quick_scan.h"
 #include "vr/vr_rezbit_reboot.h"
 #include "vr/vr_rumble.h"
+#include "vr/vr_scan_text.h"
 #include "vr/vr_settings.h"
 #include "vr/vr_snap_turn.h"
 #include "vr/vr_smooth_turn.h"
@@ -112,6 +114,11 @@ BallJump::FlickDetector g_flick;
 // The lock-on dodge's flick (vr_dodge_flick.h), and until when one stands (0: none). Game thread.
 DodgeFlick::Detector g_dodge;
 double g_dodge_until = 0.0;
+// The quick scan (vr_quick_scan.h), with what it last decided for the ticks, and the button that
+// turns a scan's text (vr_scan_text.h). Game thread.
+QuickScan::Tracker g_quick_scan;
+QuickScan::Output g_quick_scan_out;
+ScanText::Tracker g_scan_text;
 // The Rezbit virus's reboot (vr_rezbit_reboot.h), and whether its three controls are held. Game thread.
 RezbitReboot::Tracker g_reboot;
 bool g_reboot_held = false;
@@ -539,6 +546,9 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         g_move = {};
         g_flick.Reset();
         g_dodge.Reset();
+        g_quick_scan.Reset();
+        g_quick_scan_out = {};
+        g_scan_text.Reset();
         g_reboot.Reset();
         g_reboot_held = false;
         g_gameplay_samples = 0;
@@ -562,6 +572,8 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
     bool grapple = false;
     bool visor_press_accepted = false;
     bool visor_changing = false;
+    bool scan_text = false;       // a finished scan's text is up
+    QuickScan::Input quick_scan; // what the game's side of it is
     bool screw_attack = false;
     bool rezbit_virus = false;
     if (mgr != nullptr && mgr->GetPlayer(0) != nullptr) {
@@ -584,8 +596,19 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
             can_dodge = state == CPlayer::kOS_OrbitObject && !rezbit_virus &&
                         TCastToConstPtr< CScriptGrapplePoint >(mgr->GetObjectById(player->GetOrbitTargetId())) == nullptr;
             visor_press_accepted = VisorPressAccepted(*mgr, *player);
-            visor_changing = mgr->GetPlayerState(0)->GetIsVisorTransitioning();
+            const CPlayerState& player_state = *mgr->GetPlayerState(0);
+            visor_changing = player_state.GetIsVisorTransitioning();
+            scan_text = player->GetPlayerScanState() == CPlayer::kSS_ScanComplete;
+            quick_scan.gameplay = true;
+            quick_scan.available = player_state.HasPowerUp(CPlayerState::kIT_ScanVisor) && !rezbit_virus &&
+                                   VisorPressAccepted(*mgr, *player, true);
+            quick_scan.target = mgr->GetObjectById(player->GetOrbitNextTargetId()) != nullptr;
+            quick_scan.locked = state == CPlayer::kOS_OrbitObject || state == CPlayer::kOS_ForcedOrbitObject;
         }
+    }
+    if (mgr != nullptr && mgr->GetPlayerState(0) != nullptr) {
+        quick_scan.visor = mgr->GetPlayerState(0)->GetCurrentVisor();
+        quick_scan.next_visor = mgr->GetPlayerState(0)->GetTransitioningVisor();
     }
     if (gameplay && !g_was_gameplay) {
         g_gameplay_samples = 0;
@@ -720,6 +743,38 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         if (wristHover >= 0 && pointing) { in.armed = false; g_visor.Reset(); }
         if (panelWasOpen) { in.armed = false; g_visor.Reset(); }
         visor = g_visor.Update(in);
+
+        // The quick scan (vr_quick_scan.h): the gesture hand's trigger, which is the lock control,
+        // pressed at the head. Its own way of picking the Scan Visor, so not with the custom
+        // layout's visor modes that leave the head out of it.
+        const bool custom = settings.custom_layout_enabled;
+        const OpenXRControllerState& lock_hand = snapshot.controllers[1u - weapon_hand];
+        quick_scan.available = quick_scan.available && in.armed && (!custom || settings.custom_visor_mode == 0);
+        quick_scan.at_head = visor.zone;
+        quick_scan.trigger =
+            custom ? ControllerLayout::Pressed(snapshot.controllers, settings.custom_lock, ControllerLayout::Thresholds(settings))
+                   : (Pressed(lock_hand.trigger_value) || lock_hand.trigger_click);
+        quick_scan.stick = std::hypot(hand.thumbstick_x, hand.thumbstick_y);
+        quick_scan.now = in.now;
+        const bool was_scanning = g_quick_scan_out.active;
+        g_quick_scan_out = g_quick_scan.Update(quick_scan);
+        if (g_quick_scan_out.active != was_scanning) {
+            PortLog::Write("[vr] quick scan %s\n", was_scanning ? "over" : "started");
+        }
+        if (g_quick_scan_out.owns_stick) {
+            visor.direction = visor.held = VisorDpad::Dir::None;
+        }
+    }
+    // While a scan's text is up, the A button (a custom layout's Confirm) turns it, as it does in
+    // the menus and as the game's own A prompt says (vr_scan_text.h).
+    const bool confirm_locks = settings.custom_layout_enabled && settings.custom_confirm == settings.custom_lock;
+    const ScanText::Output text = g_scan_text.Update(
+        scan_text && !confirm_locks,
+        settings.custom_layout_enabled
+            ? ControllerLayout::Pressed(snapshot.controllers, settings.custom_confirm, ControllerLayout::Thresholds(settings))
+            : snapshot.controllers[1].primary);
+    if (text.held_back && !settings.custom_layout_enabled) {
+        right.primary = false;
     }
     // The lock-on dodge's flick (vr_dodge_flick.h): the off hand's controller snapped any way while
     // locked on; the stick picks the side. Not while the VR menu has the controllers, the visor
@@ -731,7 +786,8 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         }
         const OpenXRControllerState& hand = snapshot.controllers[1u - weapon_hand];
         DodgeFlick::Sample sample;
-        sample.armed = settings.dodge_flick && can_dodge && !snapshot.withheld && !visor.zone && !panelWasOpen;
+        sample.armed = settings.dodge_flick && can_dodge && !snapshot.withheld && !visor.zone && !panelWasOpen &&
+                       !g_quick_scan_out.active;
         sample.valid = hand.connected && hand.velocity_valid && (hand.aim_pose.valid || hand.grip_pose.valid);
         sample.now = NowSeconds();
         sample.aim = hand.aim_pose.valid ? hand.aim_pose.orientation : hand.grip_pose.orientation;
@@ -818,6 +874,35 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         pad.button &= ~PAD_BUTTON_B;
         pad.analogB = 0;
     }
+    if (gameplay && text.held_back && settings.custom_layout_enabled) {
+        // The controls Confirm shares its button with, while the text has the press.
+        const auto shares = [&](int binding) { return binding == settings.custom_confirm; };
+        if (shares(settings.custom_jump) || shares(settings.custom_jump_extra)) {
+            pad.button &= ~PAD_BUTTON_B;
+            pad.analogB = 0;
+        }
+        if (shares(settings.custom_morph)) pad.button &= ~PAD_BUTTON_X;
+        if (shares(settings.custom_missile)) pad.button &= ~PAD_BUTTON_Y;
+        if (shares(settings.custom_pause)) pad.button &= ~PAD_BUTTON_START;
+        if (shares(settings.custom_map)) pad.button &= ~PAD_TRIGGER_Z;
+        if (shares(settings.custom_shoot)) {
+            pad.button &= ~PAD_BUTTON_A;
+            pad.analogA = 0;
+        }
+    }
+    if (gameplay && text.confirm) {
+        pad.button |= PAD_BUTTON_A;
+        pad.analogA = kTriggerFull;
+    }
+    // The quick scan locks for the player: the trigger only keeps it going.
+    if (gameplay && g_quick_scan_out.active) {
+        pad.button &= ~PAD_TRIGGER_L;
+        pad.triggerLeft = 0;
+        if (g_quick_scan_out.lock) {
+            pad.button |= PAD_TRIGGER_L;
+            pad.triggerLeft = kTriggerFull;
+        }
+    }
     // The beam wheel owns the weapon hand's B while it is held; the orbit lock
     // keeps its L (the game does the locking) and the pad's C-stick is free.
     const bool beamHeld = settings.custom_layout_enabled
@@ -871,6 +956,10 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
 }
 
 int VrTakeWristVisorRequest() noexcept { return g_wristRequests.Take(NowSeconds()); }
+
+int VrQuickScanVisor() noexcept { return g_quick_scan_out.visor; }
+
+bool VrQuickScanActive() noexcept { return g_quick_scan_out.active; }
 
 void VrRequestDodgeFlick() noexcept { g_dodge_until = NowSeconds() + DodgeFlick::kRequestSeconds; }
 
