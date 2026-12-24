@@ -1477,6 +1477,24 @@ void CCompoundTargetReticle::DrawGrappleGroup(const CMatrix3f& rotation, const C
   CGraphics::SetDepthRange(depthNear, depthFar);
 }
 
+#ifdef TARGET_PC
+// PortVr: upright, and turned to where the head is, not along the view: a marker in the world then
+// looks the same whichever way the head and the body are turned.
+static CMatrix3f PortVrFacingRotation(const CVector3f& position) {
+  const CVector3f viewer =
+      PortVr::VrHeadViewTransform(CGraphics::GetViewMatrix()).GetTranslation();
+  const PortVr::billboard_math::Basis basis = PortVr::billboard_math::Facing(
+      {position.GetX(), position.GetY(), position.GetZ()},
+      {viewer.GetX(), viewer.GetY(), viewer.GetZ()}, {0.f, 0.f, 1.f});
+  const auto vec = [](const PortVr::billboard_math::Vec3& v) {
+    return CVector3f(v[0], v[1], v[2]);
+  };
+  return CTransform4f::FromColumns(vec(basis.right), vec(basis.forward), vec(basis.up),
+                                   CVector3f::Zero())
+      .BuildMatrix3f();
+}
+
+#endif
 void CCompoundTargetReticle::DrawGrapplePoint(const CScriptGrapplePoint& point, float factor,
                                               const CStateManager& mgr, const CMatrix3f& rotation,
                                               bool zEqual) const {
@@ -1499,18 +1517,17 @@ void CCompoundTargetReticle::DrawGrapplePoint(const CScriptGrapplePoint& point, 
       (1.f - factor) * tweak->GetGrappleIconScaleInactive() + factor * tweak->GetGrappleIconScale();
   float scale =
       CalculateClampedScale(orbitPosition, 1.f, gpTweakTargeting->GetGrappleIconMinRadiusViewport(),
-                            gpTweakTargeting->GetGrappleIconMaxRadiusViewport(), mgr, mPlayerIndex);
+                            gpTweakTargeting->GetGrappleIconMaxRadiusViewport(), mgr, mPlayerIndex
+#ifdef TARGET_PC
+                            , true
+#endif
+      );
   scale *= factor;
 
   CMatrix3f markerRotation = rotation;
 #ifdef TARGET_PC
   if (PortVr::VrImmersive()) {
-    const auto viewer = PortVr::VrHeadViewTransform(CGraphics::GetViewMatrix()).GetTranslation();
-    const auto basis = PortVr::billboard_math::Facing(
-        {orbitPosition.GetX(),orbitPosition.GetY(),orbitPosition.GetZ()},
-        {viewer.GetX(),viewer.GetY(),viewer.GetZ()},{0.f,0.f,1.f});
-    const auto vec=[](const PortVr::billboard_math::Vec3& v){return CVector3f(v[0],v[1],v[2]);};
-    markerRotation=CTransform4f::FromColumns(vec(basis.right),vec(basis.forward),vec(basis.up),CVector3f::Zero()).BuildMatrix3f();
+    markerRotation = PortVrFacingRotation(orbitPosition);
   }
 #endif
   CMatrix3f scaledRotation = markerRotation * CMatrix3f::Scale(scale);
@@ -2574,8 +2591,20 @@ void CCompoundTargetReticle::DrawOrbitZoneGroup(const CMatrix3f& rotation,
         CVector3f position = hint->GetTranslation();
         float scale =
             CalculateClampedScale(position, hint->GetIconScale(), hint->GetMinScreenSize(),
-                                  hint->GetMaxScreenSize(), mgr, mPlayerIndex);
+                                  hint->GetMaxScreenSize(), mgr, mPlayerIndex
+#ifdef TARGET_PC
+                                  , true
+#endif
+            );
+#ifdef TARGET_PC
+        // PortVr: each icon faces the head from where it is, as the grapple points do.
+        const CMatrix3f facing = mPlayerIndex == 0 && PortVr::VrImmersive()
+                                     ? PortVrFacingRotation(position)
+                                     : rotation;
+        gpRender->SetModelMatrix(CTransform4f(facing * CMatrix3f::Scale(scale), position));
+#else
         gpRender->SetModelMatrix(CTransform4f(rotation * CMatrix3f::Scale(scale), position));
+#endif
 
         texture->Load(GX_TEXMAP0, CTexture::kCM_Repeat);
         CGraphics::StreamBegin(kP_TriangleStrip);
@@ -2721,7 +2750,11 @@ bool CCompoundTargetReticle::IsGrappleTarget(TUniqueId id, const CStateManager& 
 
 float CCompoundTargetReticle::CalculateClampedScale(CVector3f position, float scale, float clampMin,
                                                     float clampMax, const CStateManager& mgr,
-                                                    int playerIndex) {
+                                                    int playerIndex
+#ifdef TARGET_PC
+                                                    , bool portFacesHead
+#endif
+) {
   float layoutScale = skViewportLayoutScale[mgr.GetViewportLayoutIndex()];
   const float minScale = layoutScale * clampMin;
   const float maxScale = layoutScale * clampMax;
@@ -2732,12 +2765,14 @@ float CCompoundTargetReticle::CalculateClampedScale(CVector3f position, float sc
   CTransform4f cameraXf = PortThirdPerson::View(cameraManager->GetCurrentCameraTransform(mgr, true));
   const CTransform4f camXf = PortThirdPerson::TickView(camera.GetTransform());
   {
-    // PortVr: a scan icon or the cannon's crosshair faces the head, so its size clamp uses its
-    // distance from the head, not the body camera's forward depth (zero at the player's side).
+    // PortVr: a scan icon, a hint icon, a grapple point or the cannon's crosshair faces the head, so
+    // its size clamp uses its distance from the head, not the body camera's forward depth (zero at
+    // the player's side, negative behind).
     const bool scanVisor =
         mgr.GetPlayerState(playerIndex)->GetCurrentVisor() == CPlayerState::kPV_Scan;
     if (playerIndex == 0 && PortVr::VrImmersive() &&
-        (scanVisor || PortVr::GetVrSettings().CannonTargetingForVisor(scanVisor))) {
+        (portFacesHead || scanVisor ||
+         PortVr::GetVrSettings().CannonTargetingForVisor(scanVisor))) {
       CVector3f head = cameraXf.GetTranslation();
       CVector3f gaze;
       PortVr::VrHeadGaze(cameraXf, head, gaze);

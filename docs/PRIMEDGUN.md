@@ -1,3 +1,30 @@
+## The Echo Visor's puzzle icons all round the player (2026-12-24)
+
+Reported by the player: the icons of the Echo Visor puzzles (keys, locks, gates, targets) vanish
+outside the original field of view and do not turn to the player properly in VR.
+
+They are `CScriptHUDHint` objects, drawn by `CCompoundTargetReticle::DrawOrbitZoneGroup`. Three
+things followed the body instead of the head:
+
+- `CScriptHUDHint::Think` kept an icon only inside the game camera's view cone, with the TV's field
+  of view. In VR it now keeps every icon of a visible area that the visor shows.
+- All icons shared the view's rotation. Each now faces the head from its own place, upright, as the
+  grapple points do; both use `PortVrFacingRotation`.
+- Their size came from the body camera's forward depth, which is zero at the player's side and
+  negative behind: an icon shrank to a dot there, and was upside down past it.
+  `CalculateClampedScale` already measured from the head in the Scan Visor and with cannon targeting
+  on. It now also does for these icons, with cannon targeting off.
+
+The grapple points had the third fault as well, with cannon targeting off, and take the same fix.
+Combat reticles keep their size rule, and the flat game is unchanged.
+
+Checked on the PC in the stand-in headset, with the head on a gate with locks and keys (Sanctuary
+Fortress, area 32) and on two grapple points (area 43) while the body turned away by up to 170
+degrees: before, two locks were gone at 45 degrees and everything from 80; now each picture shows
+the same icons. A desk run on the Quest shows them out to the edge of the lenses. The arithmetic is
+covered by `port_vr_look_scan_tests`. No new draws, so the shader list is unchanged. The player
+confirmed it in the headset.
+
 ## The Echo Visor's ripple at its size on the TV (2026-12-23)
 
 Reported by the player: in the headset the Echo Visor's ripple looks a little displaced, as if

@@ -69,7 +69,11 @@ public:
 
   void Touch() const;
   static float CalculateClampedScale(CVector3f position, float scale, float clampMin,
-                                     float clampMax, const CStateManager& mgr, int playerIndex);
+                                     float clampMax, const CStateManager& mgr, int playerIndex
+#ifdef TARGET_PC
+                                     , bool portFacesHead = false // PortVr: a marker, not a reticle
+#endif
+  );
   static bool IsGrappleTarget(TUniqueId id, const CStateManager& mgr);
   CVector3f CalculateOrbitZoneReticlePosition(const CStateManager& mgr, bool lag) const;
   CVector3f CalculatePositionWorld(const CActor& actor, const CStateManager& mgr) const;

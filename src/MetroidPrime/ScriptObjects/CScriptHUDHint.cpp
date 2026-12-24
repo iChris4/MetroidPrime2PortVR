@@ -15,6 +15,9 @@
 #include "Kyoto/Math/CRelAngle.hpp"
 #include "Kyoto/Math/CSphere.hpp"
 #include "Kyoto/Math/CloseEnough.hpp"
+#ifdef TARGET_PC
+#include "vr/vr_view.h"
+#endif
 
 CScriptHUDHint::CScriptHUDHint(TUniqueId uid, const rstl::string& name, const CEntityInfo& info,
                                const CTransform4f& transform, CAssetId hudTexture,
@@ -119,6 +122,13 @@ void CScriptHUDHint::Think(float dt, CStateManager& mgr) {
                                    camera->GetAspectRatio(), camera->GetNearClipDistance(), false,
                                    100.f);
       visible = frustum.SphereInFrustumPlanes(sphere);
+#ifdef TARGET_PC
+      // PortVr: this camera is the body's, with the TV's field of view. The head looks elsewhere
+      // and the eyes see wider, so the icons stay all round the player.
+      if (player == 0 && PortVr::VrImmersive()) {
+        visible = true;
+      }
+#endif
     }
 
     const bool registered = state->HasId(GetUniqueId());
