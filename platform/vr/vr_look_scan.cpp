@@ -30,6 +30,7 @@
 #include "vr/vr_look_scan.h"
 #include "vr/vr_grapple_target.h"
 #include "vr/vr_settings.h"
+#include "vr/vr_swarm_lock.h"
 #include "vr/vr_view.h"
 
 #include "Collision/CMaterialFilter.hpp"
@@ -95,6 +96,8 @@ struct LookState {
     bool grapple = false;
     TUniqueId lockTarget = kInvalidUniqueId;
     TUniqueId grappleTarget = kInvalidUniqueId;
+    // The ray that picked them (combat's, not the offhand's grapple ray).
+    LookScan::Ray ray;
 };
 LookState s_look;
 
@@ -394,13 +397,14 @@ void VrLookTargetUpdate(CStateManager& mgr, const CPlayer& player) noexcept {
     }
     s_look.active = scanVisor;
     s_look.lockActive = !scanVisor;
+    s_look.ray = {ToLook(origin), ToLook(direction)};
     s_look.lockOn = cannonTargeting || settings.look_to_lock_on;
     s_look.grapple = offhandTargeting || cannonTargeting || settings.look_to_grapple;
     // Orbit disable sources (CPlayer::UpdateOrbitableObjects): nothing to target.
     if (player.CheckOrbitDisableSourceList()) {
         return;
     }
-    const LookScan::Ray ray{ToLook(origin), ToLook(direction)};
+    const LookScan::Ray ray = s_look.ray;
     if (scanVisor) {
         UpdateScan(mgr, player, settings, ray, origin, previousScan);
     } else {
@@ -471,6 +475,43 @@ bool VrGrappleHoverTarget(const CStateManager& mgr, TUniqueId& id) noexcept {
     if (!FreshLock(mgr)) return false;
     const auto locked = mgr.GetPlayer(0)->GetOrbitTargetId();
     id = IsGrapplePoint(mgr.GetObjectById(locked)) ? locked : s_look.grappleTarget;
+    return true;
+}
+
+bool VrSwarmTarget(const CStateManager& mgr, TUniqueId swarm, int count, int current, bool repick,
+                   VrSwarmPosition position, const void* context, int& index) noexcept {
+    if (!Fresh(mgr) && !FreshLock(mgr)) {
+        return false;
+    }
+    const CPlayer& player = *mgr.GetPlayer(0);
+    SwarmLock::Query query;
+    query.ray = s_look.ray;
+    query.maxDistance = player.GetOrbitMaxTargetDistance();
+    query.count = count;
+    query.current = current;
+    query.locked = player.GetOrbitTargetId() == swarm;
+    query.scan = s_look.active;
+    query.repick = repick;
+    const CVector3f origin(query.ray.origin.x, query.ray.origin.y, query.ray.origin.z);
+    const CMaterialFilter solid = CMaterialFilter::MakeInclude(CMaterialList(kMT_Solid));
+    index = SwarmLock::Pick(
+        query,
+        [&](int i, LookScan::Vec3& point) {
+            CVector3f place;
+            if (!position(context, i, place)) {
+                return false;
+            }
+            point = ToLook(place);
+            return true;
+        },
+        [&](const LookScan::Vec3& point) {
+            const CVector3f delta = CVector3f(point.x, point.y, point.z) - origin;
+            if (!delta.CanBeNormalized()) {
+                return true;
+            }
+            return !mgr.RayStaticIntersection(origin, delta.AsNormalized(), delta.Magnitude(), solid)
+                        .IsValid();
+        });
     return true;
 }
 

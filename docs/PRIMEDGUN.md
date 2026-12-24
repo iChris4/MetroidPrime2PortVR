@@ -1,3 +1,39 @@
+## Sandbats can be scanned, and swarms and Ing goop move evenly (2026-12-24)
+
+Three reports by the player.
+
+**Scanning a Sandbat.** A swarm is one object that lends its target point to one of its creatures,
+the one nearest the middle of the first-person camera, and drops it as soon as it is more than 22.5
+degrees off that camera's axis. On the TV the camera turns with the locked creature. In the headset
+a scan lock holds the body still while the head turns, so a bat flew out of the cone at once and the
+scan broke off. `CSwarmBasics` (Sandbats, War Wasps) and `CBacteriaSwarm` now ask the headset first
+(`PortVr::VrSwarmTarget`, the rules in `platform/include/vr/vr_swarm_lock.h`):
+
+- The creature is the one nearest the ray the player targets with: the head's, or the cannon's.
+- A scan lock keeps its creature until the scan ends, wherever it flies, also straight overhead
+  (`CPlayer::ValidateOrbitTargetId` ended a lock on a target too steeply above). If it dies, the
+  scan goes on with another.
+- A combat lock still ends when its creature dies or goes behind a wall, as in the game.
+
+**Goop and swarms that jerk.** The game moves these things sixty times a second and the headset
+draws 72, 90 or 120 pictures, so actors are drawn between their last two ticks. An Ing's goop
+(`CCollisionTracker`) and a swarm are single actors with many moving parts: the parts kept to the
+ticks, and the goop's strands, which lie still on the ground, were dragged along with the actor.
+Each strand is now drawn part of a tick back along its own path (`PortPathStepBack`), and each
+creature of a skinned swarm between its own last two places. The goop's particles are no longer
+dragged either. The flat game gets the same with smoothed frames on.
+
+**Text at the edge of the view.** "Press F1 or Back + Start for settings" shows in the picture's top
+left corner for eight seconds after a launch. In the headset that corner lies at the edge of the
+view, and the settings it names are the window's. It no longer shows there.
+
+Checked on the PC in the stand-in headset. Sandbats in Sand Hall, with the head following one bat:
+every lock broke after about 0.3 seconds before, and the scan took ten presses; now one press does
+it. At 60 ticks and 90 pictures a second, how much the step from one picture to the next varies fell
+from about 8 cm to 0.6 for an Ing's goop, from 3.5 to 0.3 for a small one and from 17 to 2 for the
+bats. `tests/port_vr_swarm_lock.cpp` and `tests/port_presentation_rules.cpp` cover the rules. No new
+draws. The player confirmed all three in the headset.
+
 ## The Scan Visor's lines stay level too (2026-12-24)
 
 Asked for by the player after the Echo Visor's (below): the scan lines over what can be scanned also

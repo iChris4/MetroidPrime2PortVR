@@ -48,6 +48,20 @@ inline bool PortPoseBoneCut(float rotDot, float dist2, unsigned span, float last
          PortIsTeleport(dist2 / static_cast<float>(span * span), lastStep2);
 }
 
+// A thing that slides along a path of straight pieces (the strands of an Ing's goop), `step` back from
+// where it is: `piece` and the distance into it, `length(i)` the length of piece i. It stops at the
+// start of the path.
+template <class Length>
+void PortPathStepBack(int& piece, float& distance, float step, Length&& length) {
+  if (!(step > 0.f))
+    return;
+  distance -= step;
+  while (distance < 0.f && piece > 0)
+    distance += length(--piece);
+  if (distance < 0.f)
+    distance = 0.f;
+}
+
 enum class PortRigidBlendKind {
   Cut,           // draw at the sim transform
   TranslateOnly, // centre lerps, rotation takes the sim value

@@ -4,6 +4,7 @@
 #include "port_game_ui.h"
 #include "port_input_remap_ui.h"
 #include "port_overlay.h"
+#include "vr/openxr_integration.h"
 
 #include <algorithm>
 #include <chrono>
@@ -37,7 +38,9 @@ void Draw() {
   if (sDone) {
     return;
   }
-  if (!PortOverlay::ShowMenuHint() || PortOverlay::Visible()) {
+  // PortVr: not in the headset. The settings it names are the window's, which a headset does not
+  // show, and the picture's corner lies at the very edge of the player's view there.
+  if (!PortOverlay::ShowMenuHint() || PortOverlay::Visible() || PortVr::OpenXRIsRunning()) {
     Finish();
     return;
   }

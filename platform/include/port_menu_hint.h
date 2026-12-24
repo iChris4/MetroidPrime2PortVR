@@ -2,7 +2,7 @@
 
 // The launch hint "Press F1 for settings" as the game's own text (port_game_ui.h), in the top left
 // corner for 8 seconds after it first shows, fading out over the last one; gone for good once the
-// settings open. Video > "Show F1 hint at launch" (PortOverlay::ShowMenuHint).
+// settings open, or a headset runs. Video > "Show F1 hint at launch" (PortOverlay::ShowMenuHint).
 #include "port_game_ui.h"
 
 namespace PortMenuHint {

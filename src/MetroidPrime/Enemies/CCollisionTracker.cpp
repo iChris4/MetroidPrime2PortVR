@@ -26,6 +26,11 @@
 #include <float.h>
 #include <math.h>
 
+#ifdef TARGET_PC
+#include "MetroidPrime/CCameraManager.hpp"
+#include "port_presentation_rules.h"
+#endif
+
 // Guessed names: the material filter used to build the collision cache.
 static EMaterialTypes sCacheIncludeMaterial = kMT_Solid;
 static EMaterialTypes sCacheExcludeMaterial0 = kMT_Character;
@@ -613,6 +618,12 @@ CCollisionTracker::CCollisionTracker(const TLockedToken< CGenDescription >& desc
 , mTrackRadius(trackRadius) {
   SetHighlightedInDarkVisor(true);
   mStrands.reserve(8);
+#ifdef TARGET_PC
+  // Port: the strands lie on the ground, each on its own path. Smoothed drawing (CActor's
+  // PortPresentedView) would drag them all along with this actor, which only marks where new ones
+  // appear; RenderStrands smooths each one instead.
+  PortSetOwnPresentation();
+#endif
 }
 
 // @ fn_25_3F78
@@ -727,6 +738,11 @@ void CCollisionTracker::Think(float dt, CStateManager& mgr) {
   bounds.AccumulateBounds(bounds.GetMinPoint() - CVector3f(maxLength, maxLength, maxLength));
   SetOtherBounds(bounds);
   SetRenderBounds(bounds);
+
+#ifdef TARGET_PC
+  mPortStrandStep = dt;
+  mPortStrandGeneration = PortTickGeneration();
+#endif
 
   mParticleSystem->DestroyParticles();
   mParticleSystem->SetGeneratorRate(mParticleEmissionRateScalar);
@@ -858,8 +874,54 @@ CTransform4f CCollisionTracker::BuildStrandTransform(const SPathPosition& start,
   return CTransform4f(CMatrix3f(orientation.BuildTransform(), scale), middle);
 }
 
+#ifdef TARGET_PC
+namespace {
+// Port: a strand as it was `back` seconds before the end of the tick, while this lives. The strands
+// move at up to several metres a second and only on ticks, so a headset at 72 or 90 frames a second
+// saw them stand still for a frame every so often.
+class CPortStrandPresent {
+public:
+  CPortStrandPresent(SBlobStrand& strand, float back)
+  : mStrand(strand)
+  , mSegmentDistance(strand.mSegmentDistance)
+  , mAge(strand.mAge)
+  , mSegmentIndex(strand.mSegmentIndex) {
+    if (!(back > 0.f)) {
+      return;
+    }
+    // A new strand has not moved yet: it waits at the start of its path.
+    back = rstl::min_val(back, strand.mAge);
+    strand.mAge -= back;
+    PortPathStepBack(strand.mSegmentIndex, strand.mSegmentDistance, strand.mSpeed * back,
+                     [&strand](int i) { return strand.mPath.GetSegment(i).mLength; });
+  }
+  ~CPortStrandPresent() {
+    mStrand.mSegmentDistance = mSegmentDistance;
+    mStrand.mAge = mAge;
+    mStrand.mSegmentIndex = mSegmentIndex;
+  }
+
+private:
+  CPortStrandPresent(const CPortStrandPresent&);
+  CPortStrandPresent& operator=(const CPortStrandPresent&);
+
+  SBlobStrand& mStrand;
+  float mSegmentDistance;
+  float mAge;
+  int mSegmentIndex;
+};
+} // namespace
+#endif
+
 // @ fn_25_37D8
 void CCollisionTracker::RenderStrands() const {
+#ifdef TARGET_PC
+  const float present = CCameraManager::GetPresentationInterpolation();
+  const float portBack = present >= 0.f && present < 1.f &&
+                                 PortSnapshotFresh(mPortStrandGeneration, PortTickGeneration())
+                             ? (1.f - present) * mPortStrandStep
+                             : 0.f;
+#endif
   CAnimMathUtils::sUseFastSlerp = true;
   CGraphics::DisableAllLights();
   CGraphics::SetAmbientColor(CColor::White());
@@ -871,6 +933,9 @@ void CCollisionTracker::RenderStrands() const {
     int batch = 0;
     for (; batch < 3 && strandIndex < static_cast< int >(mStrands.size()); ++batch, ++strandIndex) {
       const SBlobStrand& strand = mStrands[strandIndex];
+#ifdef TARGET_PC
+      const CPortStrandPresent presented(const_cast< SBlobStrand& >(strand), portBack);
+#endif
       const float length = strand.GetCurrentLength();
       const SPathPosition start(strand.mSegmentIndex, strand.mSegmentDistance);
       const SSurfacePathSegment& segment = strand.mPath.GetSegment(start.first);

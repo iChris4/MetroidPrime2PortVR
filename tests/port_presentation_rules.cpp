@@ -158,5 +158,18 @@ int main() {
     Xf bl, cur;
     REQUIRE(!blend(a, far, 0.5f, bl, cur, true));
   }
+  // A strand of an Ing's goop, back along its path of three pieces.
+  {
+    const float lengths[] = {2.f, 0.5f, 3.f};
+    const auto back = [&](int piece, float distance, float step) {
+      PortPathStepBack(piece, distance, step, [&](int i) { return lengths[i]; });
+      return static_cast< float >(piece) * 100.f + distance;
+    };
+    REQUIRE(std::fabs(back(2, 1.f, 0.25f) - 200.75f) < 1e-4);  // within a piece
+    REQUIRE(std::fabs(back(2, 0.25f, 0.5f) - 100.25f) < 1e-4); // into the one before
+    REQUIRE(std::fabs(back(2, 0.25f, 1.f) - 1.75f) < 1e-4);    // over a whole one
+    REQUIRE(std::fabs(back(1, 0.25f, 9.f)) < 1e-4);            // it stops at the start
+    REQUIRE(std::fabs(back(1, 0.25f, 0.f) - 100.25f) < 1e-4);
+  }
   return 0;
 }

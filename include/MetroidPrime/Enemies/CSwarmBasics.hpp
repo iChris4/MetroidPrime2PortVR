@@ -86,6 +86,13 @@ public:
     bool mHasLoopedSound : 1;
     bool mNearPlayer : 1;
     bool xb2_7 : 1;
+#ifdef TARGET_PC
+    // Port: the transform before the last tick, that tick, and its squared step in the tick before,
+    // to draw the creature between two ticks (CActor's mPortPrevTransform is the swarm's own).
+    CTransform4f mPortPrevTransform;
+    uint mPortPrevGeneration;
+    float mPortLastStep2;
+#endif
   };
 
   class CRepulsor {
@@ -146,6 +153,10 @@ public:
 #ifdef TARGET_PC
   // Port console (`obj`): spawn and render state, a few active boids.
   void PortDescribe(char* buf, int size) const;
+  // Creature `index`'s place, false when it is not alive (PortVr::VrSwarmTarget; `swarm` is this).
+  static bool PortBoidPlace(const void* swarm, int index, CVector3f& place);
+  // Where a creature is drawn: between its last two ticks when frames fall between them.
+  static CTransform4f PortBoidPresented(const CBoid& boid);
 #endif
   virtual void RenderBoid(CBoid* boid) const;
   virtual void AllocateSkinnedModels(CStateManager& mgr, CModelData::EWhichModel which);

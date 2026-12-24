@@ -145,6 +145,9 @@ public:
   TUniqueId GetWaypointForState(EScriptObjectState state, CStateManager& mgr);
   bool IsBoidVisibleForLockOn(const CStateManager& mgr, const CBoid& boid,
                               const CVector3f& cameraPos, const CVector3f& cameraForward) const;
+#ifdef TARGET_PC
+  static bool PortBoidPlace(const void* swarm, int index, CVector3f& place); // as in CSwarmBasics
+#endif
   int GetLockOnIndex(CStateManager& mgr) const;
   int FindBestLockOnIndex(CStateManager& mgr) const;
   void UpdateLockOnBlend(int prevIndex, int newIndex, float dt);

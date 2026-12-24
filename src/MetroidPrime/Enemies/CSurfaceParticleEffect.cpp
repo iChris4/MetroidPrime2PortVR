@@ -40,6 +40,11 @@ CSurfaceParticleEffect::CSurfaceParticleEffect(const TLockedToken< CGenDescripti
 , mHasRenderBounds(false)
 , mFlag(false) {
   SetHighlightedInDarkVisor(true);
+#ifdef TARGET_PC
+  // Port: as CCollisionTracker's strands, the particles lie on the ground and must not be dragged
+  // along with this actor by its smoothed drawing; the particle system smooths each one itself.
+  PortSetOwnPresentation();
+#endif
 }
 
 // @ fn_25_66B0

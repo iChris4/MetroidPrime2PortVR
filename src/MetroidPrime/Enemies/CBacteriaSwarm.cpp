@@ -40,6 +40,9 @@
 #include "WorldFormat/CAreaOctTree.hpp"
 #include "WorldFormat/CMetroidAreaCollider.hpp"
 #include "rstl/math.hpp"
+#ifdef TARGET_PC
+#include "vr/vr_view.h"
+#endif
 
 #include <float.h>
 
@@ -1199,8 +1202,24 @@ bool CBacteriaSwarm::IsBoidVisibleForLockOn(const CStateManager& mgr, const CBoi
   return false;
 }
 
+#ifdef TARGET_PC
+bool CBacteriaSwarm::PortBoidPlace(const void* swarm, int index, CVector3f& place) {
+  const CBoid& boid = static_cast< const CBacteriaSwarm* >(swarm)->mBoids[index];
+  place = boid.GetTranslation();
+  return boid.mActive;
+}
+#endif
+
 // @ fn_6_D0C
 int CBacteriaSwarm::GetLockOnIndex(CStateManager& mgr) const {
+#ifdef TARGET_PC
+  // PortVr: picked by where the player looks, and kept through a scan (CSwarmBasics' note).
+  int vrIndex = -1;
+  if (PortVr::VrSwarmTarget(mgr, GetUniqueId(), mBoids.size(), mLockOnIndex, true, &PortBoidPlace,
+                            this, vrIndex)) {
+    return vrIndex;
+  }
+#endif
   const CTransform4f cameraXf = mgr.GetCameraManager(0)->GetFirstPersonCamera()->GetTransform();
   const CVector3f cameraPos = cameraXf.GetTranslation();
   const CVector3f cameraForward = cameraXf.GetForward();

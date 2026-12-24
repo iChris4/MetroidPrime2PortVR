@@ -171,7 +171,11 @@ int CPlayer::ValidateOrbitTargetId(TUniqueId target, CStateManager& mgr) const {
   const CVector3f eyeToOrbitFlat(eyeToOrbit.ToVec2f(), 0.f);
 #ifdef TARGET_PC
   const bool vrGrapple = PortVr::VrImmersive() && TCastToConstPtr<CScriptGrapplePoint>(act);
-  if (!vrGrapple) {
+  // PortVr: the head looks straight up at what the game's camera cannot. A scan lock holds when its
+  // target (a Sandbat) flies overhead.
+  const bool vrScanLock = mOrbitState == kOS_OrbitObject && target == GetOrbitTargetId() &&
+                          PortVr::VrLookHoldsFacing(mgr, *this);
+  if (!vrGrapple && !vrScanLock) {
 #endif
   if (eyeToOrbitFlat.CanBeNormalized() && eyeToOrbitFlat.Magnitude() > 1.f) {
     const float angle = static_cast< float >(

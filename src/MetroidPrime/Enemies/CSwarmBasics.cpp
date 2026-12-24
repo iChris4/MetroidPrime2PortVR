@@ -2,6 +2,9 @@
 
 #ifdef TARGET_PC
 #include <cstdio>
+
+#include "port_presentation_rules.h"
+#include "vr/vr_view.h"
 #endif
 
 #include "MetroidPrime/CAnimData.hpp"
@@ -182,7 +185,14 @@ CSwarmBasics::CBoid::CBoid(const CTransform4f& xf, uint index)
 , mLaunched(false)
 , mExplodeTimerEnabled(false)
 , mAttacking(false)
-, mHasLoopedSound(false) {}
+, mHasLoopedSound(false)
+#ifdef TARGET_PC
+, mPortPrevTransform(xf)
+, mPortPrevGeneration(0)
+, mPortLastStep2(0.f)
+#endif
+{
+}
 
 // @ fn_80_A1BC
 static CModelData GetModelDataForAnimRes(const CAnimRes& animRes) {
@@ -787,6 +797,20 @@ void CSwarmBasics::Think(float dt, CStateManager& mgr) {
   } else {
     mOccludedTimer = 7.f;
   }
+#ifdef TARGET_PC
+  // Port: before anything moves a creature. One created below has no place to come from.
+  const uint portTick = PortTickGeneration();
+  for (rstl::vector< CBoid >::iterator it = mBoids.begin(); it != mBoids.end(); ++it) {
+    if (it->mActive) {
+      it->mPortLastStep2 = PortSnapshotFromLastTick(it->mPortPrevGeneration, portTick)
+                               ? (it->GetTranslation() - it->mPortPrevTransform.GetTranslation())
+                                     .MagSquared()
+                               : 0.f;
+      it->mPortPrevTransform = it->mTransform;
+      it->mPortPrevGeneration = portTick;
+    }
+  }
+#endif
   UpdateParticles(dt);
   int prevLockOnIndex = mLockOnIndex;
   mLockOnIndex = GetLockOnIndex(mgr);
@@ -1103,11 +1127,12 @@ void CSwarmBasics::PortDescribe(char* buf, int size) const {
   }
   int n = std::snprintf(buf, size,
                         "  swarm active=%d gen=%d pending=%d boids=%d/%d created=%d/%d rate=%.2f "
-                        "models=%d dl=%d animated=%d\n"
+                        "models=%d dl=%d animated=%d lock=%d\n"
                         "  sfx loco=%04x x%d/%d attack=%04x x%d/%d seekers=%d\n",
                         GetActive() ? 1 : 0, x4f0_30_ ? 1 : 0, x52c_, active, mBoids.size(),
                         mCreatedBoids, mMaxCreatedBoids, mBoidGenRate, mModelDatas.size(),
-                        mDisplayList.null() ? 0 : 1, mAnimated ? 1 : 0, mLocomotionLoopedSound,
+                        mDisplayList.null() ? 0 : 1, mAnimated ? 1 : 0, mLockOnIndex,
+                        mLocomotionLoopedSound,
                         mLocomotionSounds.size(), mMaxLocomotionEmitters, mAttackLoopedSound,
                         mAttackSounds.size(), mMaxAttackEmitters, mSeekerTargets.size());
   for (int i = 0, shown = 0; i < mBoids.size() && shown < 4 && n > 0 && n < size; ++i) {
@@ -1145,6 +1170,20 @@ void CSwarmBasics::RenderBoid(CBoid* boid) const {
   }
 }
 
+#ifdef TARGET_PC
+CTransform4f CSwarmBasics::PortBoidPresented(const CBoid& boid) {
+  const float t = CCameraManager::GetPresentationInterpolation();
+  CTransform4f blend = CTransform4f::Identity();
+  CTransform4f current = CTransform4f::Identity();
+  if (t < 0.f || t >= 1.f || !PortSnapshotFresh(boid.mPortPrevGeneration, PortTickGeneration()) ||
+      !PortBlendRigid(boid.mPortPrevTransform, boid.mTransform, t, blend, current,
+                      CVector3f::Zero(), boid.mPortLastStep2)) {
+    return boid.mTransform;
+  }
+  return blend * current.GetQuickInverse() * boid.mTransform;
+}
+#endif
+
 // @ fn_80_4038
 void CSwarmBasics::DrawBoidSkinnedModel(
     const CBoid* boid, const SwarmRenderHelpers::CSwarmSkinnedModelState& state) const {
@@ -1156,7 +1195,11 @@ void CSwarmBasics::DrawBoidSkinnedModel(
   if (mEnableLighting) {
     CGX::SetChanMatColor(CGX::Channel0, color.GetGXColor());
   }
+#ifdef TARGET_PC
+  gpRender->SetModelMatrix(PortBoidPresented(*boid));
+#else
   gpRender->SetModelMatrix(boid->GetTransform());
+#endif
   mDisplayList->DrawFromState(state);
 }
 
@@ -1610,11 +1653,28 @@ bool CSwarmBasics::IsBoidVisibleForLockOn(const CStateManager& mgr, const CBoid&
   return false;
 }
 
+#ifdef TARGET_PC
+bool CSwarmBasics::PortBoidPlace(const void* swarm, int index, CVector3f& place) {
+  const CBoid& boid = static_cast< const CSwarmBasics* >(swarm)->mBoids[index];
+  place = boid.GetTranslation();
+  return boid.mActive;
+}
+#endif
+
 // @ fn_80_1E40
 int CSwarmBasics::GetLockOnIndex(CStateManager& mgr) const {
   if (!x4f0_26_) {
     return -1;
   }
+#ifdef TARGET_PC
+  // PortVr: in the headset the body's camera neither looks where the player looks nor turns with a
+  // scan lock, so a Sandbat left its cone at once and the scan broke off.
+  int vrIndex = -1;
+  if (PortVr::VrSwarmTarget(mgr, GetUniqueId(), mBoids.size(), mLockOnIndex, x54c_24_,
+                            &PortBoidPlace, this, vrIndex)) {
+    return vrIndex;
+  }
+#endif
   const CTransform4f cameraXf = mgr.GetCameraManager(0)->GetFirstPersonCamera()->GetTransform();
   const CVector3f cameraPos = cameraXf.GetTranslation();
   const CVector3f cameraForward = cameraXf.GetForward();

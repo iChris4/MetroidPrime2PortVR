@@ -204,6 +204,9 @@ private:
   rstl::optional_object< CVector3f > mLastCachePosition;
 #ifdef TARGET_PC
   bool mOwnerDamaged = false; // The retail's flag byte at 0x154.
+  // Port: the last tick that moved the strands and its length, to draw them between two ticks.
+  float mPortStrandStep = 0.f;
+  uint mPortStrandGeneration = 0;
 #endif
 };
 CHECK_SIZEOF(CCollisionTracker, 0x1e0)

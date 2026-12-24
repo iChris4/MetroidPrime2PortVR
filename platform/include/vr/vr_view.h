@@ -329,6 +329,13 @@ const TUniqueId* VrLookToScanNearby(const CStateManager& mgr, int& count) noexce
 // choice) if that is of a kind the head does not pick, or none.
 // CPlayer::FindOrbitTargetId returns it.
 bool VrLookToLockTarget(const CStateManager& mgr, TUniqueId gamePick, TUniqueId& id) noexcept;
+// The creature that stands for a swarm as a target (vr/vr_swarm_lock.h): the one nearest the ray the
+// player targets with, kept through a scan. `position` gives creature i's place, false when it is not
+// alive; `current` is the last choice and `index` the new one, -1 for none. False, and the game's own
+// choice around the body's camera stands, when the headset does not pick the targets.
+typedef bool (*VrSwarmPosition)(const void* context, int index, CVector3f& place);
+bool VrSwarmTarget(const CStateManager& mgr, TUniqueId swarm, int count, int current, bool repick,
+                   VrSwarmPosition position, const void* context, int& index) noexcept;
 // Scan locks hold the body's facing. Combat locks and grapples keep native
 // target-facing physics; CFirstPersonCamera separately preserves the view's
 // acquisition angle, without feeding tracked head turns back into the body.
