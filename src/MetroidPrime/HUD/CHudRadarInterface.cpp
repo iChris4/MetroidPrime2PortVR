@@ -24,6 +24,10 @@
 
 #include "rstl/math.hpp"
 
+#ifdef TARGET_PC
+#include "vr/vr_view.h"
+#endif
+
 static const char skRadarRootName[] = "basewidget_radar";
 static const char skRadarModelName[] = "model_radar";
 static const char skRadarPaintName[] = "TXTR_RadarPaint";
@@ -97,8 +101,19 @@ void CHudRadarInterface::Draw(const CStateManager& mgr, float alpha) const {
   const float paintRadius = gpTweakGui->GetRadarPlayerPaintRadius();
   const CEulerAngles angles = CEulerAngles::FromQuaternion(
       player.GetCameraManager()->GetCurrentCamera(mgr, true)->GetRotation());
+#ifdef TARGET_PC
+  // PrimedGun Echoes: the headset's radar turns with the head, as the minimap does: up on it is
+  // where the player looks. The game camera keeps the body's facing there.
+  float yaw = angles.GetYaw();
+  if (mPlayerIndex == 0 && PortVr::VrImmersive()) {
+    PortVr::VrMapPlayerYaw(player.GetCameraManager()->GetCurrentCameraTransform(mgr, true), yaw);
+  }
+  const CTransform4f preTranslate =
+      CTransform4f::RotateY(CAbsAngle::FromRadians(yaw) - CAbsAngle::FromRadians(0.f));
+#else
   const CTransform4f preTranslate =
       CTransform4f::RotateY(CAbsAngle::FromRadians(angles.GetYaw()) - CAbsAngle::FromRadians(0.f));
+#endif
   const CVector3f playerPos = player.GetTranslation();
   CTransform4f postTranslate(CTransform4f::Identity());
   const float* viewportParameters = skRadarViewportParameters[mgr.GetViewportLayoutIndex()];
