@@ -1267,9 +1267,11 @@ if(AURORA_SDL3_TARGET)
     endforeach()
     foreach(t wrist_visor controller_layout smooth_turn hand_controller ball_jump jump_control dodge_flick
               helmet_shell cannon_arm screen_pattern rezbit_reboot swarm_lock
-              quick_scan scan_text recenter)
+              quick_scan scan_text exit_hold scan_tutorial hint_text recenter)
         mp_port_test(port_vr_${t}_tests SOURCES tests/port_vr_${t}.cpp INCLUDES platform/include)
     endforeach()
+    mp_port_test(port_vr_prompt_icons_tests SOURCES tests/port_vr_prompt_icons.cpp INCLUDES platform/include
+        ARGS "${CMAKE_CURRENT_SOURCE_DIR}/textures/bindings")
     mp_port_test(port_vr_policy_tests SOURCES tests/port_vr_policy.cpp platform/vr/prime_vr_policy.cpp
         INCLUDES platform/include extern/aurora/include extern/aurora/lib)
     mp_port_test(port_launcher_tests SOURCES tests/port_launcher.cpp

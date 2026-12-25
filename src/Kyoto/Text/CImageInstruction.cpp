@@ -4,6 +4,9 @@
 #include "Kyoto/Text/CFontRenderState.hpp"
 #include "Kyoto/Text/CLineInstruction.hpp"
 #include "Kyoto/Text/CTextRenderBuffer.hpp"
+#ifdef TARGET_PC
+#include "vr/vr_pad.h"
+#endif
 
 int CFontImageDef::CalculateHeight() const {
   return GetHeight() - (GetHeight() - CalculateBaseline());
@@ -20,6 +23,13 @@ void CImageInstruction::Invoke(CFontRenderState& state, CTextRenderBuffer* buf) 
         // them on the capitals (measured on the hint memo, both devices).
         // Port: the retail statement stays whole below; a local y changes MWCC's code.
         int y = state.GetY() + state.GetLine()->GetBaseline() - mImage.GetHeight() * 2 / 3;
+        // PortVr: alone on its line, over its name in the pause screen's bar, it has no capitals to
+        // match, and the cropped buttons hung lower than the whole ones, which the headset's round
+        // buttons made plain. The cropped ones' own baseline puts them level.
+        if (!state.GetLine()->PortHasText() && mImage.GetScale().GetY() < 1.f &&
+            PortVr::VrPadOwnsPort0()) {
+          y = state.GetY() + state.GetLine()->GetBaseline() - mImage.CalculateBaseline();
+        }
         buf->AddImage(CVector2i(state.GetX(), y), mImage);
 #else
         buf->AddImage(CVector2i(state.GetX(), state.GetY() + state.GetLine()->GetBaseline() -

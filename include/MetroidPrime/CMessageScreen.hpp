@@ -41,6 +41,17 @@ private:
   float mBlurAmt;
   float mDelayTime;
   bool mExit : 1;
+#ifdef TARGET_PC
+  // PrimedGun Echoes: the VR controls' names take more room than the buttons' pictures
+  // (vr_hint_text.h), so in VR a page too tall for the box is set smaller until it fits.
+  void PortNewPage();
+  void PortFitPage();
+  void PortResetPage();
+
+  int mPortExtentX = 0;
+  int mPortExtentY = 0;
+  bool mPortFit = false;
+#endif
 };
 CHECK_SIZEOF(CMessageScreen, 0x7c)
 

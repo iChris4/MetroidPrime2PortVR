@@ -31,6 +31,9 @@
 #include <string>
 
 class CStateManager;
+namespace PortPrompts {
+struct PromptPicture;
+}
 
 namespace PortVr {
 struct OpenXRInputSnapshot;
@@ -131,5 +134,26 @@ bool VrRezbitReboot() noexcept;
 // GameCube L, R or B prompt texture becomes the name of that headset control ("Left trigger").
 // False, `out` untouched, unless the headset controllers own port 0. Game thread.
 bool VrRezbitRebootText(const wchar_t* text, std::wstring& out);
+// The first room's scan tutorial in the VR controls' words (vr_scan_tutorial.h). False when the game's
+// own `text` stays: another message, another language, or the VR controllers don't have the pad.
+// True with `out` empty when there is nothing left to say. Game thread, from CScriptHUDMemo.
+bool VrScanTutorialText(const CStateManager& mgr, uint32_t stringTable, const wchar_t* text, std::wstring& out);
+// The game's hints, item boxes and descriptions in the VR controls' words (vr_hint_text.h): what to
+// show for string `index` of a table, whose English text is `text`. That is `text` itself for the
+// messages that name no button, and while the VR controllers don't have the pad. New words stay
+// where they are from then on, since the game keeps some strings' pointers. Game thread, from
+// CStringTable::GetString, where `english` is whether the text is; another language keeps its words
+// and only the pictures change. VrHasHints says which tables need to ask, VrWordsHints whether the
+// messages name the VR controls at all now.
+bool VrHasHints(uint32_t stringTable) noexcept;
+bool VrWordsHints() noexcept;
+const wchar_t* VrHintText(uint32_t stringTable, int index, const wchar_t* text, bool english);
+// The picture (vr_prompt_icons.h) of the control that does what one of the game's own prompts asks
+// for in its menus, on its map and pause screen and in its boxes; empty for none, and the game's own
+// art stays. Game thread, from PortPrompts::Poll while the VR controllers have the pad.
+std::string VrPromptIcon(const PortPrompts::PromptPicture& shown);
+// Game thread, from the title menu: whether its "Exit Game" is on screen, where Back held is the
+// game's held Z (vr_exit_hold.h).
+void VrSetExitLegend(bool shown) noexcept;
 
 } // namespace PortVr

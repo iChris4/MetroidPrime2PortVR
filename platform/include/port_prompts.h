@@ -70,6 +70,20 @@ bool IsBoxDisc(const void* texture);
 // art), or 0 when `id` is not a prompt's or is a stick or D-pad picture. For text that names the
 // headset controls in place of the game's `&image=` icons.
 uint32_t PromptButtonForAsset(uint32_t id);
+// What a prompt texture shows: a button (a PADButton), or one of the GameCube pad's sticks or its
+// D-pad, perhaps pushed one way. For text that names the headset's controls in place of the game's
+// `&image=` pictures (PortVr::VrHintText).
+enum class PromptShape : uint8_t { None, Button, Stick, CStick, DPad };
+enum class PromptWay : uint8_t { None, Up, Right, Down, Left };
+struct PromptPicture {
+  PromptShape shape = PromptShape::None;
+  uint32_t button = 0;
+  PromptWay way = PromptWay::None;
+};
+PromptPicture PictureForAsset(uint32_t id);
+
+// Whether there are icons to show at all: the module is on and has found them.
+bool HasIcons();
 bool BindTexture(const void* owner, uint32_t id, uint32_t width, uint32_t height);
 void UnbindTexture(const void* owner);
 } // namespace PortPrompts

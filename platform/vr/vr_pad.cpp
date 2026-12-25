@@ -2,6 +2,7 @@
 
 #include "vr/vr_pad.h"
 #include "port_log.h"
+#include "port_overlay.h"
 
 #include "port_input.h"
 #include "port_touch.h"
@@ -10,12 +11,16 @@
 #include "vr/openxr_screen_math.h"
 #include "vr/vr_ball_jump.h"
 #include "vr/vr_beam_wheel.h"
+#include "vr/vr_control_names.h"
 #include "vr/vr_directional_move.h"
 #include "vr/vr_dodge_flick.h"
+#include "vr/vr_exit_hold.h"
+#include "vr/vr_hint_table.h"
 #include "vr/vr_quick_scan.h"
 #include "vr/vr_rezbit_reboot.h"
 #include "vr/vr_rumble.h"
 #include "vr/vr_scan_text.h"
+#include "vr/vr_scan_tutorial.h"
 #include "vr/vr_settings.h"
 #include "vr/vr_snap_turn.h"
 #include "vr/vr_smooth_turn.h"
@@ -29,6 +34,7 @@
 
 #include "MetroidPrime/CStateManager.hpp"
 #include "MetroidPrime/CCameraManager.hpp"
+#include "MetroidPrime/Player/CGameOptions.hpp"
 #include "MetroidPrime/Player/CMorphBall.hpp"
 #include "MetroidPrime/Player/CPlayer.hpp"
 #include "MetroidPrime/Player/CPlayerState.hpp"
@@ -48,6 +54,8 @@
 #include <cwchar>
 #include <mutex>
 #include <string>
+#include <unordered_set>
+#include <utility>
 
 namespace PortVr {
 namespace {
@@ -119,7 +127,10 @@ double g_dodge_until = 0.0;
 QuickScan::Tracker g_quick_scan;
 QuickScan::Output g_quick_scan_out;
 ScanText::Tracker g_scan_text;
+ExitHold::Tracker g_exit_hold;
+bool g_exit_legend = false; // VrSetExitLegend
 JumpControl::ButtonGate g_jump_gate;
+double g_scan_text_at = -1.0e9; // when a finished scan's text was last up
 // The Rezbit virus's reboot (vr_rezbit_reboot.h), and whether its three controls are held. Game thread.
 RezbitReboot::Tracker g_reboot;
 bool g_reboot_held = false;
@@ -201,23 +212,10 @@ bool GripPressed(const OpenXRControllerState& hand, const std::string& profile, 
     return hand.squeeze_click || hand.squeeze_value > 0.5f;
 }
 
-// The controller family whose button names apply, numbered as the launcher's "Controller type /
-// button labels" (vr_custom_label_profile): 0 Quest / Touch / Pico, 1 Valve Index, 2 HTC Vive
-// wands, 3 PSVR2, 4 Steam Frame, 5 generic OpenXR, 6 WMR / Reverb. The default layout reads it
-// from the runtime's interaction profile; PSVR2 through SteamVR shows as Touch there.
-int LabelFamily(const std::string& profile) {
-    if (profile.find("valve/index_controller") != std::string::npos) return 1;
-    if (profile.find("htc/vive_controller") != std::string::npos) return 2;
-    if (profile.find("valve/frame_controller") != std::string::npos) return 4;
-    if (profile.find("khr/simple_controller") != std::string::npos) return 5;
-    if (profile.find("microsoft/motion_controller") != std::string::npos) return 6;
-    return 0;
-}
-
 // The Rezbit reboot's controls. The wands and the WMR controllers have no A / X button.
 RezbitReboot::Controls RebootControls(const PortVrSettings& settings, const std::array<std::string, 2>& profiles) {
-    const int family = LabelFamily(profiles[settings.use_right_hand ? 1 : 0]);
-    return RezbitReboot::Bindings(settings, family != 2 && family != 6);
+    const int family = ControlNames::LabelFamily(profiles[settings.use_right_hand ? 1 : 0]);
+    return RezbitReboot::Bindings(settings, ControlNames::HasPrimary(family));
 }
 
 // A control's name for the game's own text (the HUD memo font): "Left trigger", "A".
@@ -321,6 +319,49 @@ void UpdateWeaponWheel(const OpenXRControllerState& weapon, bool modifier, bool 
     }
     wheel.selected = BeamWheel::Pick(aim[0] - wheel.zero_x, aim[1] - wheel.zero_y);
 }
+
+// The controls' names for the player's layout and controllers.
+ControlNames::Controls NamedControls() {
+    const PortVrSettings settings = GetVrSettings();
+    const OpenXRInputSnapshot snapshot = OpenXRGetInputSnapshot();
+    ControlNames::Controls controls = ControlNames::ControlsFor(
+        settings, ControlNames::LabelFamily(snapshot.interaction_profiles[settings.use_right_hand ? 1 : 0]));
+    controls.pictures = PortPrompts::HasIcons();
+    controls.title = CGameOptions::IsFrontEndActive();
+    controls.exit = controls.title && g_exit_legend;
+    return controls;
+}
+
+HintText::Picture HintPicture(const PortPrompts::PromptPicture& shown) {
+    HintText::Picture picture;
+    switch (shown.shape) {
+    case PortPrompts::PromptShape::Stick: picture.button = HintText::Button::Stick; break;
+    case PortPrompts::PromptShape::CStick: picture.button = HintText::Button::CStick; break;
+    case PortPrompts::PromptShape::DPad: picture.button = HintText::Button::DPad; break;
+    case PortPrompts::PromptShape::None: return picture;
+    case PortPrompts::PromptShape::Button:
+        picture.button = shown.button == PAD_BUTTON_A       ? HintText::Button::A
+                         : shown.button == PAD_BUTTON_B     ? HintText::Button::B
+                         : shown.button == PAD_BUTTON_X     ? HintText::Button::X
+                         : shown.button == PAD_BUTTON_Y     ? HintText::Button::Y
+                         : shown.button == PAD_TRIGGER_Z    ? HintText::Button::Z
+                         : shown.button == PAD_TRIGGER_L    ? HintText::Button::L
+                         : shown.button == PAD_TRIGGER_R    ? HintText::Button::R
+                         : shown.button == PAD_BUTTON_START ? HintText::Button::Start
+                                                            : HintText::Button::None;
+        return picture;
+    }
+    switch (shown.way) {
+    case PortPrompts::PromptWay::Up: picture.toward = ControlNames::Toward::Up; break;
+    case PortPrompts::PromptWay::Right: picture.toward = ControlNames::Toward::Right; break;
+    case PortPrompts::PromptWay::Down: picture.toward = ControlNames::Toward::Down; break;
+    case PortPrompts::PromptWay::Left: picture.toward = ControlNames::Toward::Left; break;
+    case PortPrompts::PromptWay::None: break;
+    }
+    return picture;
+}
+
+HintText::Picture HintPicture(uint32_t texture) { return HintPicture(PortPrompts::PictureForAsset(texture)); }
 
 // Classic: menus, the map, cutscenes, the morph ball. The plain GameCube
 // layout on the two controllers.
@@ -620,6 +661,8 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
     }
     const bool grips_ready = g_gameplay_samples >= kGripGraceSamples;
 
+    if (scan_text) g_scan_text_at = NowSeconds();
+
     const uint32_t weapon_hand = settings.use_right_hand ? 1u : 0u;
     // The Rezbit virus's reboot, on foot and in Morph Ball (not in a menu). It is not on the pad:
     // the game's B there is a jump. A held back third button is let go for everything below.
@@ -868,11 +911,27 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
     pad.err = PAD_ERR_NONE;
     float turnSpeedScale = 1.0f;
     if (gameplay) {
+        g_exit_hold.Reset();
         turnSpeedScale = ApplyGameplay(left, right, weapon_hand, orbit, grapple, grips_ready, settings,
                                        snapshot.interaction_profiles, pad);
     } else {
         ApplyClassic(left, right, weapon_hand, morph_ball, mgr != nullptr && mgr->GetInMapScreen(), settings,
                      snapshot.interaction_profiles, pad);
+        // The title menu's Erase File is Z, which no control presses there. The quick panel's does, as
+        // it is the way to the map in play.
+        const bool exit_legend = CGameOptions::IsFrontEndActive() && g_exit_legend;
+        if (CGameOptions::IsFrontEndActive() && !exit_legend && quickPressed) {
+            pad.button |= PAD_TRIGGER_Z;
+        }
+        const ExitHold::Output exit =
+            g_exit_hold.Update(exit_legend, (pad.button & PAD_BUTTON_B) != 0, NowSeconds());
+        if (exit.back) {
+            pad.button |= PAD_BUTTON_B;
+        } else {
+            pad.button &= ~PAD_BUTTON_B;
+            pad.analogB = 0;
+        }
+        if (exit.exit) pad.button |= PAD_TRIGGER_Z;
         if (screw_attack) {
             ApplyScrewAttackJump(left, right, weapon_hand, settings, pad);
         }
@@ -981,6 +1040,68 @@ bool VrTakeDodgeFlick() noexcept {
 
 bool VrRezbitReboot() noexcept { return g_reboot_held; }
 
+bool VrScanTutorialText(const CStateManager& mgr, uint32_t stringTable, const wchar_t* text, std::wstring& out) {
+    out.clear();
+    const ScanTutorial::Message message = ScanTutorial::MessageFor(stringTable);
+    if (message == ScanTutorial::Message::None || !VrPadOwnsPort0() || PortOverlay::OriginalExperience() ||
+        !ScanTutorial::InEnglish(message, text)) {
+        return false;
+    }
+    ScanTutorial::Now now;
+    now.combat = mgr.GetPlayerState(0)->GetTransitioningVisor() == CPlayerState::kPV_Combat;
+    now.quick_scan = g_quick_scan_out.active;
+    now.shot_leaves = !PortOverlay::ScanShoot();
+    now.scanned = NowSeconds() - g_scan_text_at < ScanTutorial::kScannedSeconds;
+    const bool pointless = ScanTutorial::Pointless(message, now);
+    if (!pointless) {
+        const std::wstring words = ScanTutorial::Text(message, NamedControls(), now);
+        if (words.empty()) {
+            return false;
+        }
+        out = L"&just=center;" + words;
+    }
+    const std::string line(out.begin(), out.end()); // plain English
+    PortLog::Write("[vr] tutorial message %08X: %s\n", stringTable, pointless ? "left out" : line.c_str());
+    return true;
+}
+
+bool VrHasHints(uint32_t stringTable) noexcept { return HintText::HasEntries(stringTable); }
+
+bool VrWordsHints() noexcept { return VrPadOwnsPort0() && !PortOverlay::OriginalExperience(); }
+
+void VrSetExitLegend(bool shown) noexcept { g_exit_legend = shown; }
+
+std::string VrPromptIcon(const PortPrompts::PromptPicture& shown) {
+    const ControlNames::Controls controls = NamedControls();
+    const int control = HintText::MenuControl(HintPicture(shown), controls);
+    return ControlNames::OnController(control, controls.labels) ? PromptIcons::IconOf(control, controls.labels)
+                                                                : std::string();
+}
+
+const wchar_t* VrHintText(uint32_t stringTable, int index, const wchar_t* text, bool english) {
+    const HintText::Entry* const entry = HintText::Find(stringTable, index);
+    if (entry == nullptr || text == nullptr || !VrWordsHints()) {
+        return text;
+    }
+    std::wstring words = HintText::Rewrite(text, entry->about, NamedControls(), HintPicture, english);
+    if (words.empty()) {
+        return text;
+    }
+    // A set's elements stay in place. It holds each message once for every way to say it.
+    static std::mutex mutex;
+    static std::unordered_set<std::wstring> said;
+    std::lock_guard lock(mutex);
+    const auto [found, fresh] = said.insert(std::move(words));
+    if (fresh) {
+        std::string line;
+        for (const wchar_t c : found->substr(0, 160)) {
+            line += c >= L' ' && c < 0x7f ? static_cast<char>(c) : ' ';
+        }
+        PortLog::Write("[vr] hint %08X[%d]: %s\n", stringTable, index, line.c_str());
+    }
+    return found->c_str();
+}
+
 void VrNoteInGameMenu(bool open) noexcept { g_in_game_menu = open; }
 
 float VrTakeSnapTurn() noexcept {
@@ -1040,7 +1161,7 @@ bool VrRezbitRebootText(const wchar_t* text, std::wstring& out) {
     const RezbitReboot::Controls controls = RebootControls(settings, snapshot.interaction_profiles);
     const int family = settings.custom_layout_enabled
                            ? settings.custom_label_profile
-                           : LabelFamily(snapshot.interaction_profiles[settings.use_right_hand ? 1 : 0]);
+                           : ControlNames::LabelFamily(snapshot.interaction_profiles[settings.use_right_hand ? 1 : 0]);
     // G2ME01: "&image=967A3516; + &image=D89B9F7C; + &image=SI,0.70,0.68,53B7AC95; to reboot
     // system." The texture id is a tag's last field.
     const std::wstring source(text);
@@ -1065,7 +1186,9 @@ bool VrRezbitRebootText(const wchar_t* text, std::wstring& out) {
                             : button == PAD_TRIGGER_R ? controls.shoot
                             : button == PAD_BUTTON_B ? controls.button : -1;
         if (binding >= 0) {
-            result += ControlName(binding, family);
+            result += PortPrompts::HasIcons() && PromptIcons::ShowsItsName(binding, family)
+                          ? PromptIcons::TextTag(binding, family)
+                          : ControlName(binding, family);
             replaced = true;
         } else {
             result.append(source, start, end + 1 - start);

@@ -278,8 +278,10 @@ Controls > Options:
   menu shows "Exit Game" in its bottom-left corner with the Z button's prompt
   (RB by default, View on the Remastered preset); holding it 1.5 s fills the letters orange and
   quits as F1 > Game > Exit does. A finger or mouse button held on the legend does the same
-  (the touch overlay has no Z on pointer-menu screens). Env `MP2_MENU_EXIT`.
-- `prompt_glyphs`: Options > On-screen prompts > Button glyphs (Auto follows the last-used device;
+  (the touch overlay has no Z on pointer-menu screens). With VR controllers it reads "Hold to
+  Exit", on B. Env `MP2_MENU_EXIT`.
+- `prompt_glyphs`: Options > On-screen prompts > Button glyphs (Auto follows the last-used device,
+  in VR the headset's controllers;
   Xbox, PlayStation, Switch, GameCube, Keyboard or Steam Deck forces the set in the F1 UI and the
   game's prompts; a Valve controller (Steam Deck, Steam Controller, also behind Steam Input's
   virtual pad when Steam reports which it is) follows the Steam Deck set on Auto; env

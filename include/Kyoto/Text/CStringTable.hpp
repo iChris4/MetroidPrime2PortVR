@@ -34,6 +34,8 @@ public:
   // Trilogy only: renames the Wii button art in the few strings whose GC button differs from the
   // one the same art means elsewhere (the Spider Ball's Z, the Visor switch's D-pad); see #39.
   void PortMarkTrilogyPrompts(uint strgId);
+  // Tells the table its id, for its hints' VR words (see mPortHintTable).
+  void PortSetHintTable(uint strgId);
 #endif
 
   static void SetLanguage(int language);
@@ -66,6 +68,9 @@ private:
   };
   std::vector< PortSection > mPortSections;
   const wchar_t* const* PortStrings() const;
+  // PrimedGun Echoes: this table's id when it has hints for the VR controllers' words
+  // (PortVr::VrHintText), else 0.
+  uint mPortHintTable = 0;
 #endif
 };
 CHECK_SIZEOF(CStringTable, 0x18)

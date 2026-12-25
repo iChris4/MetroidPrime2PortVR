@@ -47,6 +47,8 @@ from collections import deque
 import numpy as np
 from PIL import Image
 
+import quest_icons
+
 SIZE = 32
 ICON_SIZE = 22
 INSET = (SIZE - ICON_SIZE) // 2
@@ -210,6 +212,9 @@ PAD_ICONS = {
     },
 }
 PAD_ICONS["standard"] = PAD_ICONS["xbox"]
+# The VR headset's controllers (platform/include/vr/vr_prompt_icons.h), drawn by quest_icons.py
+# rather than read from prompt_icons/.
+PAD_ICONS["quest"] = {key: f"quest_{key}" for key in quest_icons.KEYS}
 
 # PAD_BUTTON_* / PAD_TRIGGER_* / PROMPT_* to the action name used above.
 ACTION_FOR_BUTTON = {
@@ -379,6 +384,16 @@ def make_symbol(icon):
     return Image.fromarray((np.clip(big, 0, 1) * 255 + 0.5).astype(np.uint8), mode="L")
 
 
+def quest_symbol(name):
+    """The same for one of quest_icons.py's, whose letter is there on its own."""
+    cover = quest_icons.symbol(name[len("quest_"):])
+    ys, xs = np.nonzero(cover > 0.25)
+    y0, y1, x0, x1 = ys.min() - 2, ys.max() + 3, xs.min() - 2, xs.max() + 3
+    fit = min(SYMBOL_HEIGHT / (y1 - y0), SYMBOL_WIDTH / (x1 - x0))
+    letter = Image.fromarray((cover[y0:y1, x0:x1] * 255 + 0.5).astype(np.uint8), mode="L")
+    return letter.resize((round((x1 - x0) * fit), round((y1 - y0) * fit)), Image.LANCZOS)
+
+
 def write_coverage_dds(img, path):
     """An 8-bit, one-channel DDS (rows bottom up, as write_dds's)."""
     img = img.convert("L").transpose(Image.FLIP_TOP_BOTTOM)
@@ -391,13 +406,19 @@ def write_coverage_dds(img, path):
 
 
 def write_symbol(icon_name, path):
-    symbol = make_symbol(load_icon(icon_name))
+    symbol = make_symbol(load_icon(icon_name)) if not is_quest(icon_name) else quest_symbol(icon_name)
     if symbol is not None:
         write_coverage_dds(symbol, path)
     return symbol is not None
 
 
+def is_quest(name):
+    return name.startswith("quest_")
+
+
 def load_icon(name):
+    if is_quest(name):
+        return quest_icons.draw(name[len("quest_"):])
     stem = name[:-4] if name.endswith(".png") else name
     m = re.fullmatch(r"(steamdeck_(?:left|right)_stick)_(up|down|left|right)", stem)
     if m:
@@ -496,6 +517,10 @@ def make_icon(name, width=SIZE, height=SIZE, scale=SCALE):
         size = max(1, int(round(ICON_SIZE * width / SIZE)))
     else:
         size = max(1, min(width, height) - 4)
+        # Z's prompt is cut to 0.68 of the height in the menus and on the map, which no bumper fills
+        # but a round button does, and a stick's click; a stick as a whole is shown whole.
+        if is_quest(name) and ("stick" not in name or name.endswith("_press")):
+            size = ICON_SIZE
     width, height, size = width * scale, height * scale, size * scale
     tile = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     stem = name[:-4] if name.endswith(".png") else name
@@ -508,7 +533,10 @@ def make_icon(name, width=SIZE, height=SIZE, scale=SCALE):
         tile.alpha_composite(icon, ((width - icon.width) // 2, (height - icon.height) // 2))
         return tile
     icon = load_icon(name).resize((size, size), Image.LANCZOS)
-    tile.alpha_composite(icon, ((width - size) // 2, (height - size) // 2))
+    if is_quest(name) and name.endswith("_press") and width == 2 * height:
+        # The title menu's Erase File, which draws its Z narrower than the texture.
+        icon = load_icon(name).resize((round(size * 1.2), size), Image.LANCZOS)
+    tile.alpha_composite(icon, ((width - icon.width) // 2, (height - size) // 2))
     return tile
 
 

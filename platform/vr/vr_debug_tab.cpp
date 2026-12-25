@@ -378,7 +378,7 @@ void DrawVrDebugTab() {
   ImGui::TextWrapped("Tap and release the right stick for the floating visor, map and pause panel; hold for 1 second to set height. Touch a button with the off-hand index finger; no grip press is needed.");
   changed |= ImGui::Checkbox("Near-head visor gesture (optional)", &s.xr_dpad_enabled);
   ImGui::TextWrapped("Hold the off-hand controller beside the headset and push its stick: up combat, left scan, "
-                     "down dark, right echo. Meanwhile that stick does not move Samus.\n"
+                     "down echo, right dark. Meanwhile that stick does not move Samus.\n"
                      "Its trigger there is a quick scan: the Scan Visor and a lock at once, for as long as it "
                      "is held, then the Combat Visor again.");
   changed |= ImGui::SliderFloat("Head zone radius", &s.xr_dpad_head_radius, 0.05f, 0.6f, "%.2f m");

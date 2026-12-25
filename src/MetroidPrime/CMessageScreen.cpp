@@ -15,6 +15,10 @@
 #include "MetroidPrime/Tweaks/CTweakGuiColors.hpp"
 #include "rstl/math.hpp"
 
+#ifdef TARGET_PC
+#include "vr/vr_pad.h"
+#endif
+
 CMessageScreen::CMessageScreen(CAssetId msg, float time)
 : mMsg(gpSimplePool->GetObj(SObjectTag('STRG', msg)))
 , mMsgScreen(gpSimplePool->GetObj("FRME_MsgScreen"))
@@ -31,7 +35,52 @@ CMessageScreen::CMessageScreen(CAssetId msg, float time)
   mMsg.Lock();
 }
 
+#ifdef TARGET_PC
+// The frame may outlive the box, so its text area goes back to the game's size.
+CMessageScreen::~CMessageScreen() { PortResetPage(); }
+
+void CMessageScreen::PortResetPage() {
+  if (mPortExtentY != 0 && mTextpane_message->TextSupport().GetTextBoundingHeight() != mPortExtentY) {
+    mTextpane_message->TextSupport().SetExtentX(mPortExtentX);
+    mTextpane_message->TextSupport().SetExtentY(mPortExtentY);
+  }
+}
+
+// After the page's text is set.
+void CMessageScreen::PortNewPage() {
+  CGuiTextSupport& text = mTextpane_message->TextSupport();
+  if (mPortExtentY == 0) {
+    mPortExtentX = text.GetTextBoundingWidth();
+    mPortExtentY = text.GetTextBoundingHeight();
+  }
+  PortResetPage();
+  mPortFit = PortVr::VrWordsHints();
+}
+
+// The pane draws its text's area over its own, so a larger area is smaller print on longer lines.
+void CMessageScreen::PortFitPage() {
+  CGuiTextSupport& text = mTextpane_message->TextSupport();
+  if (!mPortFit || !text.CheckAndRebuildRenderBuffer()) {
+    return; // the font may still be loading; nothing shows until it is there
+  }
+  mPortFit = false;
+  for (int step = 0;; ++step) {
+    const rstl::pair< CVector2i, CVector2i > bounds = text.GetBounds();
+    // Three lines keep the game's size; four of them touch the frame.
+    if (step == 5 ||
+        10 * (bounds.second[1] - bounds.first[1]) <= 9 * text.GetTextBoundingHeight()) {
+      return;
+    }
+    text.SetExtentX(mPortExtentX * (11 + step) / 10);
+    text.SetExtentY(mPortExtentY * (11 + step) / 10);
+    if (!text.CheckAndRebuildRenderBuffer()) {
+      return;
+    }
+  }
+}
+#else
 CMessageScreen::~CMessageScreen() {}
+#endif
 
 bool CMessageScreen::Update(float dt, float blurAmt) {
   mBlurAmt = blurAmt;
@@ -69,11 +118,17 @@ bool CMessageScreen::Update(float dt, float blurAmt) {
         text.SetText(mMsg.GetObject()->GetString(0));
         text.SetFontColor(gpTweakGuiColors->GetHUDMemoTextForegroundColor());
         text.SetControlTXTRMap(&gpGameState->GameOptions().GetControlTXTRMap());
+#ifdef TARGET_PC
+        PortNewPage();
+#endif
       }
     }
   }
 
   if (mLoadedMsgScreen) {
+#ifdef TARGET_PC
+    PortFitPage();
+#endif
     if (mDelayTime > 0.f) {
       mDelayTime -= dt;
     }
@@ -116,6 +171,9 @@ void CMessageScreen::ProcessControllerInput(const CFinalInput& input) {
 
     text.SetTypeWriteEffectOptions(false, 0.1f, 30.f);
     text.SetText(mMsg.GetObject()->GetString(mPage));
+#ifdef TARGET_PC
+    PortNewPage();
+#endif
     CSfxManager::SfxStart(SFXui_x_override_02_oneshot, 127, 64);
     mDelayTime = 0.8f;
   }

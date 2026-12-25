@@ -12,6 +12,7 @@
 #include "input/port_input_devices.h"
 #include "port_input_bindings.h"
 #include "port_textures.h"
+#include "vr/vr_prompt_icons.h"
 #if defined(MP_ENABLE_OPENXR)
 #include "vr/vr_pad.h"
 #endif
@@ -42,6 +43,9 @@
 #include <vector>
 
 namespace {
+// PortVr: what IconDevice says while the headset's controllers have the pad.
+constexpr const char* kHeadset = "headset";
+
 // Prompts that are not one button: the control stick and the C-stick, at rest
 // or pushed one way, and the D-pad as a whole (its directions are buttons).
 // Numbered past PADButton's range so they share the table with the buttons.
@@ -97,8 +101,9 @@ struct PromptKey {
 // rather than on black. It replaced a recolour that took the icon's brightest texels for its body:
 // right for a light keycap with a dark letter, but a dark button with a light label (the Steam
 // Deck's R2) came out a white blob.
+// PortVr: kDarkDisc is kTealDisc in the near black of the headset's own buttons.
 enum PromptStyle : uint8_t {
-  kIcon, kDisc, kRing, kBoxDisc, kTealDisc, kRingDrawn, kOrb
+  kIcon, kDisc, kRing, kBoxDisc, kTealDisc, kRingDrawn, kOrb, kDarkDisc
 };
 struct PromptAsset {
   uint32_t id;
@@ -620,7 +625,7 @@ struct Coverage {
 // drawn instead of the one found in the icon, which a two-letter label (R2, RT, ZR) is too small in
 // to enlarge cleanly. A disc comes out `outSize` square when given (its header rewritten).
 void DiscVariant(std::vector<uint8_t>& bytes, bool ring, bool teal = false, bool orb = false,
-                 const Coverage* symbol = nullptr, uint32_t outSize = 0) {
+                 const Coverage* symbol = nullptr, uint32_t outSize = 0, bool dark = false) {
   constexpr size_t kHeader = 128;
   if (bytes.size() <= kHeader) {
     return;
@@ -774,7 +779,8 @@ void DiscVariant(std::vector<uint8_t>& bytes, bool ring, bool teal = false, bool
   // Off, a neutral dark grey rather than the game's teal, which belongs to the GameCube's green A
   // and muddied the other sets' symbols. On, the game's own teal, under a drawn ring that gives the
   // box back its look.
-  const float kFace[3] = {teal ? 0.f : 40.f, teal ? 107.f : 40.f, teal ? 121.f : 40.f};
+  const bool lit = teal && !dark;
+  const float kFace[3] = {lit ? 0.f : 40.f, lit ? 107.f : 40.f, lit ? 121.f : 40.f};
   constexpr float kLetter[3] = {240.f, 255.f, 255.f};
   // The output: `outSize` square, or the icon's own size. `k` is icon texels per output texel; the
   // geometry above is in icon texels.
@@ -890,7 +896,8 @@ void ApplyStyle(std::vector<uint8_t>& bytes, uint8_t style, const std::string& i
   constexpr uint32_t kDiscSize = 128;
   Coverage symbol;
   const Coverage* made = nullptr;
-  if ((style == kOrb || style == kDisc || style == kTealDisc) && ReadSymbol(iconPath, symbol)) {
+  if ((style == kOrb || style == kDisc || style == kTealDisc || style == kDarkDisc) &&
+      ReadSymbol(iconPath, symbol)) {
     made = &symbol;
   }
   if (style == kOrb) {
@@ -911,8 +918,8 @@ void ApplyStyle(std::vector<uint8_t>& bytes, uint8_t style, const std::string& i
     DiscVariant(bytes, true);
   } else if (style == kDisc) {
     DiscVariant(bytes, false, false, false, made, kDiscSize);
-  } else if (style == kTealDisc) {
-    DiscVariant(bytes, false, true, false, made, kDiscSize);
+  } else if (style == kTealDisc || style == kDarkDisc) {
+    DiscVariant(bytes, false, true, false, made, kDiscSize, style == kDarkDisc);
   }
 }
 
@@ -1127,7 +1134,34 @@ std::string TouchTwinStemForPrompt(uint32_t prompt) {
   }
 }
 
+// What a prompt shows, for the headset's controls (PortVr::VrPromptIcon) and the texts.
+PortPrompts::PromptPicture PictureForPrompt(uint32_t prompt) {
+  switch (prompt) {
+  case PAD_BUTTON_UP: return {PortPrompts::PromptShape::DPad, 0, PortPrompts::PromptWay::Up};
+  case PAD_BUTTON_RIGHT: return {PortPrompts::PromptShape::DPad, 0, PortPrompts::PromptWay::Right};
+  case PAD_BUTTON_DOWN: return {PortPrompts::PromptShape::DPad, 0, PortPrompts::PromptWay::Down};
+  case PAD_BUTTON_LEFT: return {PortPrompts::PromptShape::DPad, 0, PortPrompts::PromptWay::Left};
+  case PROMPT_DPAD: return {PortPrompts::PromptShape::DPad, 0, PortPrompts::PromptWay::None};
+  case PROMPT_STICK: return {PortPrompts::PromptShape::Stick, 0, PortPrompts::PromptWay::None};
+  case PROMPT_STICK_UP: return {PortPrompts::PromptShape::Stick, 0, PortPrompts::PromptWay::Up};
+  case PROMPT_STICK_RIGHT: return {PortPrompts::PromptShape::Stick, 0, PortPrompts::PromptWay::Right};
+  case PROMPT_STICK_DOWN: return {PortPrompts::PromptShape::Stick, 0, PortPrompts::PromptWay::Down};
+  case PROMPT_STICK_LEFT: return {PortPrompts::PromptShape::Stick, 0, PortPrompts::PromptWay::Left};
+  case PROMPT_CSTICK: return {PortPrompts::PromptShape::CStick, 0, PortPrompts::PromptWay::None};
+  case PROMPT_CSTICK_UP: return {PortPrompts::PromptShape::CStick, 0, PortPrompts::PromptWay::Up};
+  case PROMPT_CSTICK_RIGHT: return {PortPrompts::PromptShape::CStick, 0, PortPrompts::PromptWay::Right};
+  case PROMPT_CSTICK_DOWN: return {PortPrompts::PromptShape::CStick, 0, PortPrompts::PromptWay::Down};
+  case PROMPT_CSTICK_LEFT: return {PortPrompts::PromptShape::CStick, 0, PortPrompts::PromptWay::Left};
+  default: return {PortPrompts::PromptShape::Button, prompt, PortPrompts::PromptWay::None};
+  }
+}
+
 std::string IconStemForPrompt(uint32_t prompt, const char* device) {
+#if defined(MP_ENABLE_OPENXR)
+  if (std::strcmp(device, kHeadset) == 0) {
+    return PortVr::VrPromptIcon(PictureForPrompt(prompt));
+  }
+#endif
   if (sActiveInput.load(std::memory_order_relaxed) == ActiveInput::TouchXbox &&
       std::strcmp(device, "xbox") == 0) {
     return TouchTwinStemForPrompt(prompt);
@@ -1227,6 +1261,10 @@ std::string sBoxStems[std::size(kActions)];
 bool IsBoxStyle(uint8_t style) { return style == kBoxDisc || style == kRing; }
 
 const std::string& StemFor(const BoundPrompt& bound) {
+  if (PortVr::PromptIcons::IsTextId(bound.prompt)) {
+    static std::string sText;
+    return sText = PortVr::PromptIcons::IconOfText(bound.prompt);
+  }
   for (size_t i = 0; i < std::size(kActions); ++i) {
     if (kActions[i].prompt == bound.prompt) {
       return IsBoxStyle(bound.style) ? sBoxStems[i] : sActionStems[i];
@@ -1302,13 +1340,13 @@ void ApplyBound(const void* owner, BoundPrompt& bound, const std::string& action
   uint8_t style = bound.style;
   const bool drawnRing = PortOverlay::PromptRing();
   if (style == kBoxDisc) {
-    style = drawnRing ? kTealDisc : kDisc;
+    style = !drawnRing ? kDisc : stem.compare(0, 6, "quest_") == 0 ? kDarkDisc : kTealDisc;
   } else if (style == kRing && drawnRing) {
     style = kRingDrawn;
   }
   std::string iconPath;
   bound.served = style;
-  if (style == kDisc || style == kRing || style == kTealDisc || style == kRingDrawn || style == kOrb) {
+  if (style != kIcon) {
     iconPath = FindIconForSize(stem, bound.width * 2, bound.height * 2);
   }
   if (iconPath.empty()) {
@@ -1347,6 +1385,7 @@ void ApplyBound(const void* owner, BoundPrompt& bound, const std::string& action
   const char* suffix = style == kOrb                                  ? "#orb"
                        : style == kDisc                                ? "#disc"
                        : style == kTealDisc                            ? "#teal"
+                       : style == kDarkDisc                            ? "#dark"
                        : style == kRing                                ? "#ring"
                        : style == kRingDrawn                           ? "#ringdrawn"
                                                                        : "";
@@ -1362,7 +1401,7 @@ namespace PortPrompts {
 // "gamecube" has no static set, which is deliberate: the game's own prompt art
 // already is the GameCube set, so only a remapped GC pad button gets an icon
 // (GameCubeStemForButton).
-const char* ActiveDevice() {
+static const char* DeviceName(const char* headset) {
   // Read once: it is asked every frame, and nothing sets it while the game runs.
   static const char* const env = port::EnvString("MP2_TEXTURE_DEVICE");
   if (env != nullptr && env[0] != '\0') {
@@ -1372,10 +1411,10 @@ const char* ActiveDevice() {
     return forced;
   }
 #if defined(MP_ENABLE_OPENXR)
-  // PortVr: the PrimedGun pad is the GameCube pad it emulates, while it owns port 0. It sends no
-  // SDL events, so the last keyboard or pad touched would otherwise pick the icons.
+  // PortVr: the PrimedGun pad sends no SDL events, so the last keyboard or pad touched would
+  // otherwise pick the icons.
   if (PortVr::VrPadOwnsPort0()) {
-    return "gamecube";
+    return headset;
   }
 #endif
   switch (sActiveInput.load(std::memory_order_relaxed)) {
@@ -1390,6 +1429,12 @@ const char* ActiveDevice() {
     return PortTextures::PadDeviceName();
   }
 }
+
+// A texture pack's device folder: the headset's pad is the GameCube pad it emulates.
+const char* ActiveDevice() { return DeviceName("gamecube"); }
+
+// The icons': the headset's controllers have their own (vr_prompt_icons.h), unless a set was chosen.
+static const char* IconDevice() { return DeviceName(kHeadset); }
 
 const char* ConfirmLabel() {
   static std::string label;
@@ -1432,10 +1477,10 @@ std::string ConfirmIconStem() {
   if (!sEnabled) {
     return {};
   }
-  const char* device = ActiveDevice();
-  std::string stem = IconStemForButton(PAD_BUTTON_A, device);
+  const char* device = IconDevice();
+  std::string stem = IconStemForPrompt(PAD_BUTTON_A, device);
   // A GameCube pad on its default mapping leaves the game's own art (empty); here there is none.
-  if (stem.empty() && std::strcmp(device, "gamecube") == 0) {
+  if (stem.empty() && (std::strcmp(device, "gamecube") == 0 || std::strcmp(device, kHeadset) == 0)) {
     stem = GameCubeStemForAction(PAD_BUTTON_A);
   }
   return stem;
@@ -1492,7 +1537,7 @@ void Poll() {
   if (!sEnabled) {
     return;
   }
-  const char* device = ActiveDevice();
+  const char* device = IconDevice();
   // Resolving every action's binding builds strings and rescans the bindings, so it runs when
   // the device changes, the map opens or closes (the map rows name the sticks there) or the input
   // contexts change, and otherwise a few times a second, which still follows a rebind.
@@ -1601,7 +1646,8 @@ bool IsBoxDisc(const void* texture) {
 
 bool IsTealDisc(const void* texture) {
   const auto it = sBound.find(texture);
-  return it != sBound.end() && it->second.registered && it->second.served == kTealDisc;
+  return it != sBound.end() && it->second.registered &&
+         (it->second.served == kTealDisc || it->second.served == kDarkDisc);
 }
 
 uint32_t PromptButtonForAsset(uint32_t id) {
@@ -1609,17 +1655,28 @@ uint32_t PromptButtonForAsset(uint32_t id) {
   return asset != nullptr && asset->prompt < PROMPT_STICK ? asset->prompt : 0;
 }
 
+PromptPicture PictureForAsset(uint32_t id) {
+  const PromptAsset* asset = FindAsset(id);
+  return asset != nullptr ? PictureForPrompt(asset->prompt) : PromptPicture{};
+}
+
+bool HasIcons() { return sEnabled; }
+
 bool BindTexture(const void* owner, uint32_t id, uint32_t width, uint32_t height) {
   const PromptAsset* asset = FindAsset(id);
-  if (asset == nullptr) {
+  // PortVr: a message's picture of one of the headset's buttons goes by its own id, and shows that
+  // button whatever the prompts do.
+  const bool own = PortVr::PromptIcons::IsTextId(id);
+  if (asset == nullptr && !own) {
     return false;
   }
-  const uint32_t prompt = asset->prompt;
+  const uint32_t prompt = own ? id : asset->prompt;
   BoundPrompt& bound = sBound[owner];
   if (bound.registered) {
     aurora::texture::unregister_replacement(bound.handle);
   }
-  bound = BoundPrompt{prompt, width, height, asset->style};
+  // The text's texture is narrower than the slot its icon is made for (CTextParser).
+  bound = own ? BoundPrompt{prompt, 32, 32, kIcon} : BoundPrompt{prompt, width, height, asset->style};
   sDrawnRingStale = true;
   if (sEnabled) {
     // Textures stream in after Poll ran: give this one the action's current icon.
@@ -1650,7 +1707,7 @@ bool PadActive() {
 std::string DescribeAsset(uint32_t id) {
   const PromptAsset* asset = FindAsset(id);
   if (asset == nullptr) return "not a prompt image";
-  const char* device = ActiveDevice();
+  const char* device = IconDevice();
   const u32 native = asset->prompt < PROMPT_STICK ? PadNativeForButton(static_cast<PADButton>(asset->prompt))
                                                   : PAD_NATIVE_BUTTON_INVALID;
   char line[160];

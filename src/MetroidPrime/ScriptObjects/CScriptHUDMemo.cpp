@@ -12,6 +12,9 @@
 #include "port_overlay.h"
 #include "port_pickup_presentation.h"
 #include "port_randomizer.h"
+#include "vr/vr_pad.h"
+
+#include <string>
 #endif
 
 CScriptHUDMemo::CScriptHUDMemo(TUniqueId uid, const rstl::string& name, const CEntityInfo& info,
@@ -61,6 +64,18 @@ void CScriptHUDMemo::AcceptScriptMsg(CStateManager& mgr, const CScriptMsg& msg) 
       if (m_dispType == kDT_MessageBox) {
         mgr.ShowPausedHUDMemo(m_stringTableId, m_parms.GetDisplayTime());
       } else if (m_stringTable) {
+#ifdef TARGET_PC
+        // PrimedGun Echoes: the scan tutorial in the VR controllers' words. No words: the message
+        // has nothing left to ask.
+        std::wstring vrText;
+        if (PortVr::VrScanTutorialText(mgr, static_cast< uint >(m_stringTableId),
+                                       (*m_stringTable)->GetString(0), vrText)) {
+          if (!vrText.empty()) {
+            CSamusHud::DisplayHudMemo(rstl::wstring(vrText.c_str()), parms);
+          }
+          break;
+        }
+#endif
         CSamusHud::DisplayHudMemo((*m_stringTable)->GetString(0), parms);
       } else {
         CSamusHud::DisplayHudMemo(rstl::wstring_l(L""), parms);

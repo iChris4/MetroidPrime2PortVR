@@ -12,6 +12,7 @@
 
 #ifdef TARGET_PC
 #include "port_entry.h"
+#include "vr/vr_pad.h"
 
 #include <algorithm>
 #include <utility>
@@ -335,11 +336,29 @@ const wchar_t* CStringTable::GetString(int idx) const {
     return skInvalidString;
   }
 #ifdef TARGET_PC
-  return PortStrings()[idx];
+  const wchar_t* const* strings = PortStrings();
+  const wchar_t* text = strings[idx];
+  // PrimedGun Echoes: a hint that shows GameCube buttons shows the headset's controls while they
+  // play.
+  if (mPortHintTable != 0) {
+    bool english = false;
+    for (const PortSection& section : mPortSections) {
+      english = english || (section.mLanguage == uint(skLanguages[0]) &&
+                            const_cast< PortSection& >(section).Strings() == strings);
+    }
+    text = PortVr::VrHintText(mPortHintTable, idx, text, english);
+  }
+  return text;
 #else
   return mStrings[idx];
 #endif
 }
+
+#ifdef TARGET_PC
+void CStringTable::PortSetHintTable(uint strgId) {
+  mPortHintTable = PortVr::VrHasHints(strgId) ? strgId : 0;
+}
+#endif
 
 int CStringTable::GetStringIndex(const char* name) const {
   SStringName* begin = mNames;
@@ -366,6 +385,7 @@ CFactoryFnReturn FStringTableFactory(const SObjectTag& tag, CInputStream& in,
 #ifdef TARGET_PC
   CStringTable* table = rs_new CStringTable(in);
   table->PortMarkTrilogyPrompts(static_cast< uint >(tag.GetId()));
+  table->PortSetHintTable(static_cast< uint >(tag.GetId()));
   return table;
 #else
   return rs_new CStringTable(in);

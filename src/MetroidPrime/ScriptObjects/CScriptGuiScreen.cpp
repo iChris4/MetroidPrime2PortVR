@@ -37,6 +37,7 @@
 #ifdef TARGET_PC
 #include "port_overlay.h"
 #include "port_pointer.h"
+#include "vr/vr_pad.h"
 
 static void PortResetExitLegend();
 #endif
@@ -432,12 +433,14 @@ const float kPortDetailsScale = 0.5f;
 // Port: Exit Game on the main menu (issue #80, PortOverlay::MenuExit). The legend copies the file
 // screen's Copy File legend, which sits in the same corner but is inactive on the main menu, and
 // a second copy beside it draws the Z prompt where the file screen has its X button model.
-// Holding Z fills the letters with the selection's orange, then quits.
+// Holding Z fills the letters with the selection's orange, then quits. With the headset's
+// controllers it is B, held, and the words say so (vr_exit_hold.h).
 TUniqueId sPortExitLegend = kInvalidUniqueId;
 TUniqueId sPortExitGlyph = kInvalidUniqueId;
 float sPortExitHeld = 0.f;
 int sPortExitFilled = -1; // letters drawn filled; -1: text not set yet
-const wchar_t kPortExitText[] = L"Exit\nGame";
+bool sPortExitVr = false; // the words for the headset's controllers are up
+const wchar_t* PortExitText() { return sPortExitVr ? L"Hold to\nExit" : L"Exit\nGame"; }
 const float kPortExitGlyphX = 3.4f;
 const float kPortExitGlyphZ = 0.8f;
 const float kPortExitGlyphScale = 1.7f; // as tall as the Confirm/Back legends' A and B
@@ -454,14 +457,24 @@ void PortSetExitText(CScriptTextPane& legend, int filled) {
   rstl::wstring text = rstl::wstring_l(L"&line-spacing=75;&main-color=#E8701A;");
   int letters = 0;
   bool orange = true;
-  for (const wchar_t* c = kPortExitText; *c != L'\0'; ++c) {
-    if (orange && *c != L'\n' && letters++ == filled) {
+  for (const wchar_t* c = PortExitText(); *c != L'\0'; ++c) {
+    if (orange && *c != L'\n' && *c != L' ' && letters++ == filled) {
       text.append(CStringExtras::ConvertToUNICODE(rstl::string_l(rest)));
       orange = false;
     }
     text.append(c, 1);
   }
   legend.TextSupport().SetText(text);
+}
+
+// The prompt beside the words. The headset's reach further right, and its round B is as big as the
+// Confirm and Back legends' A and B at a smaller size than Z's art.
+void PortPlaceExitGlyph(CScriptTextPane& glyph, const CScriptTextPane& legend) {
+  const CVector3f offset = sPortExitVr ? CVector3f(4.05f, 0.f, 0.5f)
+                                       : CVector3f(kPortExitGlyphX, 0.f, kPortExitGlyphZ);
+  glyph.SetTransform(CTransform4f::Translate(legend.GetTranslation() + offset) *
+                     legend.GetTransform().GetRotation() *
+                     CTransform4f::Scale(sPortExitVr ? 0.84f : 1.f));
 }
 
 // Within a few pixels of what pane id drew, for a fingertip.
@@ -521,8 +534,7 @@ void PortUpdateExitLegend(float dt, CStateManager& mgr) {
         sPortExitGlyph = copyLegend->PortAddDetailsPane(mgr, 0.f, kPortExitGlyphScale);
         glyph = TCastToPtr< CScriptTextPane >(mgr.ObjectById(sPortExitGlyph));
         if (glyph != nullptr) {
-          glyph->SetTranslation(copyLegend->GetTranslation() +
-                                CVector3f(kPortExitGlyphX, 0.f, kPortExitGlyphZ));
+          PortPlaceExitGlyph(*glyph, *copyLegend);
           char text[24];
           sprintf(text, "&image=%08X;", static_cast< uint >(kPortExitGlyphIds[i]));
           glyph->TextSupport().SetText(rstl::string_l(text));
@@ -542,6 +554,15 @@ void PortUpdateExitLegend(float dt, CStateManager& mgr) {
   if (glyph != nullptr && glyph->GetActive() != show) {
     glyph->SetActive(show);
   }
+  PortVr::VrSetExitLegend(show);
+  const bool vr = PortVr::VrPadOwnsPort0();
+  if (vr != sPortExitVr) {
+    sPortExitVr = vr;
+    sPortExitFilled = -1;
+    if (glyph != nullptr) {
+      PortPlaceExitGlyph(*glyph, *legend);
+    }
+  }
   // Start with Z is the F1 overlay's Back+Start chord.
   const CFinalInput& input = mgr.mFinalInputs[0];
   if (show && ((input.DZ() && !input.DStart()) || PortPointerHoldsExit())) {
@@ -549,7 +570,7 @@ void PortUpdateExitLegend(float dt, CStateManager& mgr) {
   } else {
     sPortExitHeld = 0.f;
   }
-  const int letters = 8; // in kPortExitText
+  const int letters = sPortExitVr ? 10 : 8; // in PortExitText
   int filled = static_cast< int >(sPortExitHeld / PortOverlay::kMenuExitHoldSeconds * letters);
   filled = filled < letters ? filled : letters;
   if (filled != sPortExitFilled) {
@@ -569,6 +590,7 @@ static void PortResetExitLegend() {
   sPortExitGlyph = kInvalidUniqueId;
   sPortExitHeld = 0.f;
   sPortExitFilled = -1;
+  PortVr::VrSetExitLegend(false);
 }
 #endif
 

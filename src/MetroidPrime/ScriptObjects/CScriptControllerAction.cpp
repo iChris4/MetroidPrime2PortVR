@@ -20,7 +20,39 @@ CScriptControllerAction::CScriptControllerAction(TUniqueId uid, const rstl::stri
 , mPressed(false) {}
 
 #ifdef TARGET_PC
+#include "vr/vr_pad.h"
+
+#include "MetroidPrime/Player/CPlayerState.hpp"
+
 namespace {
+// PrimedGun Echoes: the VR controllers' quick scan and quick panel change the visor without the
+// D-pad press the scan tutorial waits for. While they have the pad, a visor counts as its button
+// from the moment it shows until it is fully up. Not from the start of the change: letting go of a
+// quick scan ends the scan and starts the change in one update, and the relay that ends the
+// tutorial after a scan needs the next one, so the tutorial began anew.
+bool PortVisorPicked(const CControlMapper::ECommands command, const CStateManager& mgr) {
+  CPlayerState::EPlayerVisor visor;
+  switch (command) {
+  case CControlMapper::kC_NoVisor:
+    visor = CPlayerState::kPV_Combat;
+    break;
+  case CControlMapper::kC_XrayVisor:
+    visor = CPlayerState::kPV_Echo;
+    break;
+  case CControlMapper::kC_EnviroVisor:
+    visor = CPlayerState::kPV_Scan;
+    break;
+  case CControlMapper::kC_ThermoVisor:
+    visor = CPlayerState::kPV_Dark;
+    break;
+  default:
+    return false;
+  }
+  const CPlayerState* state = mgr.GetPlayerState(0);
+  return state != nullptr && PortVr::VrPadOwnsPort0() && state->GetIsVisorTransitioning() &&
+         state->GetTransitioningVisor() == visor && state->GetCurrentVisor() == visor;
+}
+
 // The commands active controller actions watched in the latest updates, with the update they
 // were last seen in (CScriptControllerAction::PortSceneWaitsOn).
 struct SPortWatchedCommand {
@@ -84,8 +116,14 @@ void CScriptControllerAction::Think(float dt, CStateManager& mgr) {
   } else if (gpMain->IsMaxSpeed()) {
     mPressed = !mPressed;
   } else {
+#ifdef TARGET_PC
+    if (gpGameState->ControlMapper().GetDigitalInput(mCommand, mgr.mFinalInputs[0],
+                                                     CControlMapper::kFT_Unfiltered) ||
+        PortVisorPicked(mCommand, mgr)) {
+#else
     if (gpGameState->ControlMapper().GetDigitalInput(mCommand, mgr.mFinalInputs[0],
                                                      CControlMapper::kFT_Unfiltered)) {
+#endif
       mPressed = true;
     } else {
       mPressed = false;

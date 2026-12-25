@@ -1,3 +1,87 @@
+## The Quest controllers' buttons in the prompts (2026-12-25)
+
+Asked for by the player: button prompts that look like the Quest controllers' buttons. While the VR
+controllers have the pad, every prompt the game shows as a GameCube button is now one of theirs:
+a black round button with a thin white letter, the menu button, the triggers, the grips (squeeze
+marks beside the letter) and the thumbsticks with their directions and clicks. In the menus, the
+map, the pause screen, the log book, the message and scan boxes, the skip prompt and the title menu,
+and inside the messages: "Press (X) to turn into the Morph Ball" shows the button. Prime 1 has the
+same.
+
+- `tools/quest_icons.py` draws them, with no font and none of Meta's artwork.
+  `tools/make_prompt_glyphs.py` writes them as `textures/bindings/quest_*.dds`.
+- `platform/include/vr/vr_prompt_icons.h`: which picture a control has. The PSVR2's names in a
+  custom layout take the PlayStation set, the Steam Frame's D-pad the Steam Deck's. A control
+  without a letter of its own (the Vive wands' buttons, the Index's left A and B) keeps its words.
+- `vr_hint_text.h`, `MenuControl`: which control does what a menu's GameCube button does. It is the
+  player's own layout, so with a custom one the prompts follow.
+- A picture in a message is a texture id of the port's own (`DEAE0xxx`, on no disc): `CTextParser`
+  makes a clear texture for it, and `PortPrompts` puts the icon on.
+
+"Button glyphs" set to one set by hand still wins, and Original Experience shows the game's art.
+
+The boxes' A sits on the game's teal disc on other controllers; here the disc is dark, as the button
+is. Echoes draws its text about a seventh wider than its font, so a picture in a text is made
+narrower to come out round.
+
+The title menu's "Erase File" and "Exit Game" are Z, which no VR control pressed there. Erase File
+is the right stick's click now, as that is the way to the map in play. Exit Game, a held Z, is B
+held for the same 1.5 s, and the line reads "Hold to Exit" (`platform/include/vr/vr_exit_hold.h`; a
+custom layout's own way back). A tap of B still goes back to the title.
+
+A trigger or a grip in a message is named with its picture after the name: "Press and hold the left
+trigger (L) to lock on. Release (L) to stop." The second time, and where the game gave no verb, the
+picture stands alone: "Use the Beam (R) to open doors." The first version had the names in words
+only, which the player missed at a door in Prime 1. The sticks stay in words.
+
+In the pause screen's bar A, B and the grip hung lower than Y and the sticks: those are cropped, and
+the port's place for a picture among words moves a cropped one less. Alone on its line it keeps the
+game's own place in VR, and the bar is level (`CImageInstruction.cpp`).
+
+Checked in the stand-in headset: the HUD's hints, message boxes, the map, the pause screen's network
+and inventory, the skip prompt, the title menu, B there tapped and held, its file screen and Erase
+File. `ctest -L port`: all pass. Tests: `port_vr_prompt_icons_tests`, `port_vr_hint_text_tests`,
+`port_vr_exit_hold_tests`. Confirmed by the player in the headset (2026-12-25).
+
+## Hints, item boxes and descriptions in the VR controls' words (2026-12-25)
+
+The game's messages show the GameCube pad's buttons as pictures. While the VR controllers have the
+pad they now name what does the same in the headset, with the player's own settings: either hand,
+JUMP, the near-head gesture or the quick panel, the dodge flick, a custom layout, Vive or Index
+controls. "Tap A or push the right stick up to jump.", "Hold B and point the cannon left to switch
+to the Light Beam.", "Press the right grip (R) to fire." The hints on the HUD, the item boxes and
+the inventory's descriptions: 83 strings, and the three of the first scan tutorial. Prime 1 has the
+same.
+
+- `platform/include/vr/vr_control_names.h`: what a control is called and which one does what, from
+  the settings.
+- `platform/include/vr/vr_hint_text.h`: puts the names in the place of the pictures, with the words
+  around them made to fit ("press", "push", "hold ... and point"). A few messages have no matching
+  control and get words of the port's own: jump, looking around, the dash, the map.
+- `platform/include/vr/vr_hint_table.h`: the strings, by table and place. The port holds no text of
+  the game's. `CStringTable::GetString` asks for them (`PortVr::VrHintText`), so every screen that
+  shows one follows, and the log says each new wording ("[vr] hint").
+- `platform/include/vr/vr_scan_tutorial.h`: the scan tutorial of `01_temple_hive01`, from Prime 1.
+  It waits for the visors' D-pad press, which the quick scan and the quick panel never make, so a
+  visor counts as its button from the moment it shows (`CScriptControllerAction`,
+  `PortVisorPicked`). Not from the start of the change: letting go of a quick scan ends the scan
+  and starts the change in one update, before the relay that ends the tutorial has run, and it
+  began anew.
+
+The names take more room than the pictures, and the longest item boxes ran over the frame. In VR a
+page of four lines or more is set smaller until it fits (`CMessageScreen::PortFitPage`).
+
+English only: a text in another language keeps its words and gets pictures of the headset's buttons
+(the entry above). The flat game and Original Experience keep the game's.
+
+The VR controls' labels had the Dark and Echo Visors the wrong way round: right is Dark, down is
+Echo. The controls themselves were right.
+
+Checked over every listed string of the USA disc in seven layouts, and in the stand-in headset: the
+scan tutorial with the quick scan and without the gesture, hints on the HUD, seven item boxes in a
+row, the visors' directions. `ctest -L port`: all pass. Tests: `port_vr_hint_text_tests`,
+`port_vr_scan_tutorial_tests`. Confirmed by the player in the headset (2026-12-25).
+
 ## JUMP: the right stick, the A button or both (2026-12-24)
 
 Asked for by the player: a choice of what jumps on foot, the right stick pushed up, the A button,
@@ -2293,7 +2377,7 @@ What changed from the Metroid Prime launcher:
   appliers take MSAA, anisotropy, render scale and vsync from there, `fullscreen` goes through
   `SetFullscreen`, `cannon_textures_applied` reloads the user pack. `port_overlay.cpp`
   `PollOptionsRequest` opens the F1 window on `open_options.request` and logs it.
-- The VR controls' visor labels name Echoes' visors (D-pad right Echo, down Dark), in the bindings
+- The VR controls' visor labels name Echoes' visors (D-pad right Dark, down Echo), in the bindings
   table, the VR debug tab and the comments.
 
 Tests: `port_launcher_tests` (core, Echoes' cases: comment rule, quick resume, bool reading, discs,

@@ -9,11 +9,29 @@
 #include <stdio.h>
 #include <stdlib.h>
 #ifdef TARGET_PC
+#include "Kyoto/Alloc/CMemory.hpp"
 #include "port_entry.h"
+#include "vr/vr_prompt_icons.h"
+#include <string.h>
 #endif
 
 #ifdef TARGET_PC
 namespace {
+// PortVr: the texture of a picture in a text. One of the headset's buttons (PromptIcons::TextId) is
+// on no disc: it gets a clear texture of its own, which PortPrompts puts the button's icon on.
+TToken< CTexture > PortTextTexture(IObjectStore& store, CAssetId id) {
+  if (!PortVr::PromptIcons::IsTextId(id)) {
+    return store.GetObj(SObjectTag('TXTR', id));
+  }
+  // Narrower than the icon's own 32x32: Echoes' text panes draw their text about 1/7 wider than its
+  // font, which would make a round button an oval.
+  CTexture* texture = rs_new CTexture(kTF_RGB5A3, 28, 32, 1);
+  memset(texture->Lock(), 0, texture->GetMemoryAllocated());
+  texture->UnLock();
+  texture->PortSetAssetId(id);
+  return TToken< CTexture >(texture);
+}
+
 // Trilogy's strings draw prompts with Wii-remote art that has no GameCube id, so the loader
 // cannot fall through to GC art for them. These name the GC texture for the same action, with
 // the crop the GC disc's own copy of the string draws it at; port_prompts then re-icons it for
@@ -285,9 +303,8 @@ CFontImageDef CTextParser::GetImage(const wchar_t* str, int len,
       const float cropY = atof(tokens[2].c_str());
 #ifdef TARGET_PC
       CVector2f crop(cropX, cropY);
-      return CFontImageDef(mObjectStore.GetObj(SObjectTag(
-                               'TXTR', PortGcPrompt(GetAssetIdFromString(tokens[3], vec), &crop))),
-                           crop);
+      const CAssetId id = PortGcPrompt(GetAssetIdFromString(tokens[3], vec), &crop);
+      return CFontImageDef(PortTextTexture(mObjectStore, id), crop);
 #else
       return CFontImageDef(
           mObjectStore.GetObj(SObjectTag('TXTR', GetAssetIdFromString(tokens[3], vec))),

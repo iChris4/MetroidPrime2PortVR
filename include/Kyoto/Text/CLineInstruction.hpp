@@ -20,6 +20,9 @@ public:
   int GetHeight() const;
   int GetBaseline() const;
   int GetWordCount() const { return mWordCount; }
+#ifdef TARGET_PC
+  bool PortHasText() const { return mLargestFontHeight != 0; }
+#endif
   int GetWidth() const { return mCurrentX; }
   int GetY() const { return mCurrentY; }
   void IncWords() { ++mWordCount; }
