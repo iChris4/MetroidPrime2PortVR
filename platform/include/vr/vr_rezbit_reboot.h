@@ -55,7 +55,8 @@ inline Controls Bindings(const PortVrSettings& settings, bool has_primary) noexc
     } else {
         controls.lock = (1 - weapon) * kHand + 3; // the off trigger
         controls.shoot = weapon * kHand + 3;      // the weapon trigger
-        jump = settings.combat_jump_use_primary_button ? primary : look * kHand + 8; // look stick up
+        jump = JumpControl::UsesStick(settings.jump_control) ? look * kHand + 8 : primary; // look stick up
+        jump_extra = JumpControl::UsesButton(settings.jump_control) ? primary : 0;
     }
     const bool taken = primary == controls.lock || primary == controls.shoot;
     controls.button = has_primary && !taken ? primary : jump;

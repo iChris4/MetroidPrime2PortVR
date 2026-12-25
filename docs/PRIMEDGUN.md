@@ -1,3 +1,30 @@
+## JUMP: the right stick, the A button or both (2026-12-24)
+
+Asked for by the player: a choice of what jumps on foot, the right stick pushed up, the A button,
+or either of them. There was only the VR menu's A BUTTON JUMP, which took the stick's jump away,
+and neither launcher showed it.
+
+It is now JUMP in the VR menu's CONTROL tab: RIGHT STICK UP, A BUTTON or BOTH, which is the default
+since the player tried it. "Jump" is in the PC and Quest launchers above "Morph Ball jump", and in
+the F1 window's VR tab. With the cannon in the left hand the button is X, and the stick is the one
+that looks. A custom controller layout uses its own two jump controls, as before
+(`platform/include/vr/vr_jump_control.h`).
+
+The setting keeps the switch's name in the file, `vr_combat_jump_use_primary_button`, and its 0
+and 1; "both" is new. Older files and an imported PrimedGun.ini keep their meaning, so a player who
+has settings from before keeps the stick alone until JUMP is changed.
+
+The A button also closes the message boxes. Held on past that it made her jump as play went on; it
+now has to be let go first (`JumpControl::ButtonGate`).
+
+The Screw Attack's further jumps and the Rezbit reboot's "does A jump" follow the setting too.
+
+Checked on the PC in the stand-in headset (Sand Hall): in each of the three settings the stick and
+the button were pressed in turn, and she jumped with the ones the setting names and no other. The
+Screw Attack starts and goes on with them too, in BOTH with either. Tests: `port_vr_jump_control`,
+and the launcher's, the menu's and the Rezbit reboot's. Confirmed by the player in the headset
+(2026-12-25), before the default and the held button changed.
+
 ## Recenter, A on the scan text, quick scan (2026-12-24)
 
 Three requests by the player, the same in both PrimedGun forks.

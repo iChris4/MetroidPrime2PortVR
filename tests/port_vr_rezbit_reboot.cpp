@@ -34,7 +34,7 @@ PortVrSettings DefaultLayout() {
   settings.custom_layout_enabled = false;
   settings.use_right_hand = true;
   settings.directional_movement_use_right_stick = false;
-  settings.combat_jump_use_primary_button = false;
+  settings.jump_control = JumpControl::Mode::Stick;
   return settings;
 }
 
@@ -59,9 +59,14 @@ void TestBindings() {
         "both triggers and A by default, where A does not jump");
   Check(Is(Bindings(settings, false), kLeftTrigger, kRightTrigger, kRightStickUp, true),
         "without an A, the jump on the look stick");
-  settings.combat_jump_use_primary_button = true;
+  settings.jump_control = JumpControl::Mode::Button;
   Check(Is(Bindings(settings, true), kLeftTrigger, kRightTrigger, kRightPrimary, true),
         "A is known to jump too");
+  settings.jump_control = JumpControl::Mode::Both;
+  Check(Is(Bindings(settings, true), kLeftTrigger, kRightTrigger, kRightPrimary, true),
+        "and with both jumps");
+  Check(Is(Bindings(settings, false), kLeftTrigger, kRightTrigger, kRightStickUp, true),
+        "with both and no A, the stick");
 
   settings = DefaultLayout();
   settings.use_right_hand = false;

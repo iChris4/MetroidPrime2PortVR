@@ -119,6 +119,7 @@ double g_dodge_until = 0.0;
 QuickScan::Tracker g_quick_scan;
 QuickScan::Output g_quick_scan_out;
 ScanText::Tracker g_scan_text;
+JumpControl::ButtonGate g_jump_gate;
 // The Rezbit virus's reboot (vr_rezbit_reboot.h), and whether its three controls are held. Game thread.
 RezbitReboot::Tracker g_reboot;
 bool g_reboot_held = false;
@@ -400,7 +401,6 @@ float ApplyGameplay(const OpenXRControllerState& left, const OpenXRControllerSta
         return ControllerLayout::Pressed(hands, binding, ControllerLayout::Thresholds(settings));
     };
     const bool modifier = custom ? ControllerLayout::Pressed(hands, settings.custom_beam, ControllerLayout::Thresholds(settings)) : weapon.secondary; // hold + swing
-    const bool a_jump = settings.combat_jump_use_primary_button;
 
     // Forward / back on the move stick. Sideways: the orbit strafe in a lock,
     // otherwise the look stick's turn. Directional movement takes the move
@@ -429,22 +429,22 @@ float ApplyGameplay(const OpenXRControllerState& left, const OpenXRControllerSta
         }
         pad.stickX = ToStick(turn);
     }
-    // Jump: the look stick pushed up, or the weapon hand's primary button
-    // when enabled (A right-handed, X left-handed).
+    // Jump: the look stick pushed up, the weapon hand's primary button (A
+    // right-handed, X left-handed) or both, as JUMP has it (vr_jump_control.h).
     const auto jumpBinding = [&](int binding) {
         const int part = binding > 0 ? (binding - 1) % 16 + 1 : 0;
         return bound(binding) && !(modifier && part >= 8 && part <= 11);
     };
     const bool stick_jump = look.thumbstick_y > kJumpStickThreshold && !modifier;
     // Joy-Cons played as controllers have the buttons to spare: the stick and the weapon hand's
-    // primary button (A) both jump, whatever the primary-button setting says.
+    // primary button (A) both jump, whatever the setting says.
     bool joycons = false;
 #if defined(MP_PLATFORM_VISIONOS)
     joycons = xr_visionos_hand_tracked_gamepads_claimed();
 #endif
     const bool jump = custom ? (jumpBinding(settings.custom_jump) || jumpBinding(settings.custom_jump_extra))
-                             : joycons ? (weapon.primary || stick_jump)
-                                       : a_jump ? weapon.primary : stick_jump;
+                             : JumpControl::Jumps(joycons ? JumpControl::Mode::Both : settings.jump_control,
+                                                  stick_jump, weapon.primary);
     if (jump) {
         pad.button |= PAD_BUTTON_B;
         pad.analogB = kTriggerFull;
@@ -485,13 +485,13 @@ void ApplyScrewAttackJump(const OpenXRControllerState& left, const OpenXRControl
         const auto thresholds = ControllerLayout::Thresholds(settings);
         jump = ControllerLayout::Pressed(hands, settings.custom_jump, thresholds) ||
                ControllerLayout::Pressed(hands, settings.custom_jump_extra, thresholds);
-    } else if (settings.combat_jump_use_primary_button) {
-        jump = (weapon_hand == 1 ? right : left).primary;
-    } else if (settings.directional_movement_use_right_stick) {
-        jump = left.thumbstick_y > kJumpStickThreshold;
     } else {
-        jump = right.thumbstick_y > kJumpStickThreshold;
-        pad.substickY = std::min<int8_t>(pad.substickY, 0);
+        const bool look_right = !settings.directional_movement_use_right_stick;
+        jump = JumpControl::Jumps(settings.jump_control, (look_right ? right : left).thumbstick_y > kJumpStickThreshold,
+                                  (weapon_hand == 1 ? right : left).primary);
+        if (look_right && JumpControl::UsesStick(settings.jump_control)) {
+            pad.substickY = std::min<int8_t>(pad.substickY, 0);
+        }
     }
     if (jump) {
         pad.button |= PAD_BUTTON_B;
@@ -549,6 +549,7 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         g_quick_scan.Reset();
         g_quick_scan_out = {};
         g_scan_text.Reset();
+        g_jump_gate.Reset();
         g_reboot.Reset();
         g_reboot_held = false;
         g_gameplay_samples = 0;
@@ -775,6 +776,13 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
             : snapshot.controllers[1].primary);
     if (text.held_back && !settings.custom_layout_enabled) {
         right.primary = false;
+    }
+    // The jump's button, not while it is still the menu's or the box's Confirm (vr_jump_control.h).
+    {
+        bool& button = (weapon_hand == 1 ? right : left).primary;
+        if (!g_jump_gate.Update(gameplay, button) && gameplay && !settings.custom_layout_enabled) {
+            button = false;
+        }
     }
     // The lock-on dodge's flick (vr_dodge_flick.h): the off hand's controller snapped any way while
     // locked on; the stick picks the side. Not while the VR menu has the controllers, the visor
