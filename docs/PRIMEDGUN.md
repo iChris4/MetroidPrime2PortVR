@@ -9,8 +9,9 @@ and a setting gives the click back to the quick panel (visors, map, pause).
   the F1 window, `vr_right_stick_click` in the settings file. The rule is
   `platform/include/vr/vr_stick_click.h` (`port_vr_stick_click_tests`).
 - **While the near-head visor gesture is off, the click opens the panel, whatever the setting**: the
-  panel is then the only way to the visors. The VR menu's row says so. The gesture is off unless the
-  player turns it on.
+  panel is then the only way to the visors. The VR menu's row says so. The gesture was
+  off by default since 2026-12-11; at the player's wish it is on now, so that a new player's click
+  opens the map. A settings file keeps what it says.
 - A custom controller layout has a Map control of its own and keeps the panel on its other one.
 - The message about the map reads "Click the right stick (picture) to access the map. When you're
   finished, click it again to resume play.", and Exit on the map shows the clicked stick. Both

@@ -22,7 +22,7 @@ package or release built from it.
 - 6DOF arm cannon tracking for aiming, grapple, lock-on and left-handed play.
 - Tracked offhand arm with animated fingers, cannon support grips and two-hand aiming.
 - Height calibration, independent arm alignment and shared arm/cannon size controls.
-- Beam wheel, floating visor/map/pause quick panel and optional visor gestures.
+- Beam wheel, floating visor/map/pause quick panel and visor gestures.
 - 3D map, pause screens and message boxes in the headset.
 - In-headset settings for controls, calibration, graphics, and more.
 
@@ -38,10 +38,11 @@ package or release built from it.
 3. On PC, set your headset's OpenXR runtime as active and keep **Enable VR** on in **Port Config**.
    Press **Play**.
 4. Check the **Layout** tab for the controller bindings.
-5. In game, click the right stick to open the six-button quick panel. Touch a button with your
-   other hand to choose a visor, open the map or pause. With the visor gesture on, the click opens
-   and closes the map instead; **Right stick click** in the launcher and **RIGHT STICK CLICK** in
-   the VR menu choose. Hold the right stick down for a second to calibrate height.
+5. In game, click the right stick to open or close the map. Hold it down for a second to calibrate
+   height. Hold your other hand beside your head to choose a visor with its stick; its trigger
+   pressed there scans at once, until you let go. **Right stick click** in the launcher and **RIGHT
+   STICK CLICK** in the VR menu can give the click to the six-button quick panel instead (visors, map
+   and pause, touched with your other hand), which it also opens while the visor gesture is off.
    Click the left stick to open or close the VR menu. Custom controller layouts can reassign these.
    **RECENTER** at the top of the VR menu makes where you look the game's forward, on PC and Quest.
 6. Use **Calibration** to place the arm cannon. **Cannon Textures** applies textures you import to
@@ -62,9 +63,8 @@ combat and grapple hover markers remain independent.
 
 Use **Calibration** in the launcher or VR menu to align the offhand, adjust shoulder height and
 set the shared arm/cannon size. The Samus cannon preset is the default; the Traditional preset
-remains available. Visor gestures are optional and disabled by default; the quick panel replaces
-the old wrist selector. With them on, the off-hand trigger pressed beside your head scans at once,
-until you let go.
+remains available. Visor gestures beside your head are on by default and can be turned off; the
+quick panel replaces the old wrist selector.
 
 ## Supported discs and saves
 

@@ -92,9 +92,8 @@ void BuildControllerTab(TabContext& ctx, QTabWidget* tabs) {
   ctx.Check(layout, QObject::tr("Near-head visor gesture"), "vr_xr_dpad_enabled", {},
             QObject::tr("Hold the offhand near your headset and use its stick to select visors. "
                         "Its trigger there scans at once: the Scan Visor while it is held, then the "
-                        "Combat Visor. "
-                        "Off by default: the right stick's click then opens the quick panel, which "
-                        "has the visors."));
+                        "Combat Visor. While this is off, the right stick's click opens the quick "
+                        "panel, which has the visors."));
   ctx.Float(layout, QObject::tr("Head radius"), "vr_xr_dpad_head_radius");
   ctx.Float(layout, QObject::tr("Below head"), "vr_xr_dpad_head_y_below");
   ctx.Float(layout, QObject::tr("Stick deadzone"), "vr_xr_dpad_deadzone");

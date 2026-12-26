@@ -102,7 +102,7 @@ constexpr KeyInfo kKeys[] = {
     {"vr_trackpad_press_threshold", K::Float, "0.5", 0.05f, 1.0f, 0.05f},
     {"vr_index_grip_press_threshold", K::Float, "0.5", 0.05f, 1.0f, 0.05f},
     {"vr_rumble_intensity", K::Float, "1", 0.0f, 1.0f, 0.05f},
-    {"vr_xr_dpad_enabled", K::Bool, "0"},
+    {"vr_xr_dpad_enabled", K::Bool, "1"},
     {"vr_xr_dpad_head_radius", K::Float, "0.28", 0.08f, 0.28f, 0.01f},
     {"vr_xr_dpad_head_y_below", K::Float, "0.02", 0.02f, 0.25f, 0.01f},
     {"vr_xr_dpad_deadzone", K::Float, "0.45", 0.20f, 0.80f, 0.01f},

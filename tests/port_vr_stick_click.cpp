@@ -26,8 +26,7 @@ void Check(bool condition, const char* what) {
 int main() {
   PortVrSettings s{};
   Check(s.right_stick_click == Mode::Map, "the map is the default");
-  s.xr_dpad_enabled = true;
-  Check(StickClickOpensMap(s), "the map");
+  Check(StickClickOpensMap(s), "and a new player's click opens it");
   s.xr_dpad_enabled = false;
   Check(!StickClickOpensMap(s), "without the gesture the panel is the way to the visors");
   s.xr_dpad_enabled = true;

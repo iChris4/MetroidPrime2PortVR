@@ -249,7 +249,7 @@ struct PortVrSettings {
     float metroid_hud_offset_left = 0.0f;
     float metroid_hud_offset_right = 0.0f;
     bool position_marker_enabled = true;
-    bool xr_dpad_enabled = false;
+    bool xr_dpad_enabled = true;
     float xr_dpad_head_radius = 0.28f;
     float xr_dpad_head_y_below = 0.02f;
     float xr_dpad_deadzone = 0.45f;

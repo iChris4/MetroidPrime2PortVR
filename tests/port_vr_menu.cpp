@@ -127,7 +127,7 @@ const float kPreviousX = static_cast<float>(kPreviousButtonX) + 100.0f;
 const float kNextX = static_cast<float>(kNextButtonX) + 100.0f;
 
 void TestActiveLayout() {
-  Check(LayoutHelp(PortVrSettings{})[2].empty(), "bottom height instruction is removed");
+  Check(LayoutHelp(PortVrSettings{})[2].find("HEIGHT") == std::string::npos, "bottom height instruction is removed");
   PortVrSettings v{};
   State state{}; View view{};
   const auto original=ViewKey(state,v,view,false);
@@ -428,8 +428,8 @@ void TestClicks() {
     Check(controls.size() == 11 && controls[5].label == "JUMP" && controls[5].value == "BOTH" &&
               controls[6].label == "MORPH BALL JUMP" && controls[6].value == "FLICK" &&
               controls[7].label == "LOCK-ON DODGE FLICK" && controls[7].value == "ON" &&
-              controls[8].label == "RIGHT STICK CLICK - PANEL WHILE VISOR GESTURE IS OFF" &&
-              controls[8].value == "MAP" && controls[9].label == "LONGER HELD PRESS FOR VR MENU" &&
+              controls[8].label == "RIGHT STICK CLICK" && controls[8].value == "MAP" &&
+              controls[9].label == "LONGER HELD PRESS FOR VR MENU" &&
               controls[10].label == "MENU REQUIRES HAND NEAR HEAD",
           "the rows added after JUMP");
     // JUMP cycles the look stick, the button and both, and the Layout tab names what jumps.
@@ -458,13 +458,8 @@ void TestClicks() {
           "the dodge flick turns off");
     Click(s, v, view, kLabelX, RowY(kControlTab, 7), now, actions);
     Check(v.dodge_flick, "and on");
-    // RIGHT STICK CLICK: the map, or the panel; the Layout tab says which, and the panel stays while
-    // the visor gesture is off.
-    Check(LayoutLines(v)[7].find("R STICK CLICK") == std::string::npos &&
-              LayoutLines(v)[14].rfind("PANEL/HEIGHT: ", 0) == 0,
-          "the panel without the visor gesture");
-    v.xr_dpad_enabled = true;
-    Check(BuildRows(s, v, view)[8].label == "RIGHT STICK CLICK" && LayoutLines(v)[7] == "MAP: R STICK CLICK" &&
+    // RIGHT STICK CLICK: the map, or the panel; the Layout tab says which.
+    Check(LayoutLines(v)[7] == "MAP: R STICK CLICK" &&
               LayoutLines(v)[14] == "SET HEIGHT: HOLD R STICK CLICK" &&
               LayoutHelp(v)[0] == "CLICK R STICK FOR THE MAP - HOLD TO RESET HEIGHT" &&
               LayoutHelp(v)[2] == "VISORS: L STICK BESIDE YOUR HEAD - L TRIGGER THERE SCANS",
@@ -475,7 +470,13 @@ void TestClicks() {
           "map -> quick panel");
     Click(s, v, view, kLabelX, RowY(kControlTab, 8), now, actions);
     Check(v.right_stick_click == StickClick::Mode::Map, "-> map again");
+    // Without the visor gesture the panel is the way to the visors, and the row says so.
     v.xr_dpad_enabled = false;
+    Check(BuildRows(s, v, view)[8].label == "RIGHT STICK CLICK - PANEL WHILE VISOR GESTURE IS OFF" &&
+              LayoutLines(v)[7].find("R STICK CLICK") == std::string::npos &&
+              LayoutLines(v)[14].rfind("PANEL/HEIGHT: ", 0) == 0,
+          "the panel without the visor gesture");
+    v.xr_dpad_enabled = true;
     // The rows below them keep their own settings.
     const bool hold = v.vr_menu_hold_left_stick;
     Click(s, v, view, kLabelX, RowY(kControlTab, 9), now, actions);
@@ -497,11 +498,11 @@ void TestClicks() {
               reset.right_stick_click == StickClick::Mode::Map,
           "RESET CONTROLLER restores them");
   }
-  Check(!v.xr_dpad_enabled, "near-head visor selection defaults off");
-  // The control tab's second page: optional near-head gesture, then back.
+  Check(v.xr_dpad_enabled, "near-head visor selection defaults on");
+  // The control tab's second page: the near-head gesture's switch, then back.
   Click(s, v, view, kNextX, kPageY, now, actions);
   Click(s, v, view, kLabelX, RowY(kControlTab, 2), now, actions);
-  Check(s.control_page == 1 && v.xr_dpad_enabled, "visor gesture on control page 2");
+  Check(s.control_page == 1 && !v.xr_dpad_enabled, "visor gesture on control page 2");
   Click(s, v, view, kPreviousX, kPageY, now, actions);
   Check(s.control_page == 0, "control page 1 again");
   // Movement: SNAP TURN ANGLE steps through PrimedGun's choices.
