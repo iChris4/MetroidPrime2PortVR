@@ -10,6 +10,10 @@
 #include "MetroidPrime/CActor.hpp"
 #include "rstl/vector.hpp"
 
+#ifdef TARGET_PC
+#include <memory>
+#endif
+
 class CFinalInput;
 class CScriptFrontEndDataNetwork;
 class CTexture;
@@ -61,6 +65,7 @@ CHECK_SIZEOF(SDataNetworkNode, 0x6c)
 class CScriptFrontEndDataNetwork : public CActor {
 #ifdef TARGET_PC
   friend struct PortEntitySchema; // save-state field schema (platform/include/port_entity_schema.h)
+  friend class CPortTitleVrOptions; // PrimedGun Echoes: has nodes of its own in the root's list
 #endif
 public:
   // Guessed names.
@@ -97,6 +102,15 @@ public:
 
   TUniqueId GetPlatformId() const;
   float GetConnectionRadius() const { return mConnectionRadius; }
+#ifdef TARGET_PC
+  // Port: whether the actor stands at one of the title's nodes (its name, its setting's box), and
+  // where the network it hangs from is, to be drawn in depth with it in the headset.
+  static bool PortStandsAtNode(TUniqueId actor, CVector3f& center, float& radius);
+  // PrimedGun Echoes: one that is no object of the level, for nodes without one: it opens and
+  // turns as this one does, and of what this one is connected to it has the sounds and the flashes
+  // of the buttons.
+  std::unique_ptr< CScriptFrontEndDataNetwork > PortCopy(const CStateManager& mgr) const;
+#endif
   void SetRootId(TUniqueId id);
 
 private:

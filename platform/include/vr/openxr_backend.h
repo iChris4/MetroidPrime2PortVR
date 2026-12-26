@@ -174,6 +174,11 @@ struct OpenXRPresentation {
     bool quad_anchored = false;
     XrPosef quad_pose{{0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f}};
 
+    // Used only by VirtualScreen: each eye has its own picture of the screen
+    // (AuroraStereoFrame::screen), so what the game draws in depth there is seen
+    // in depth. Each is its whole eye image, one quad per eye in the same place.
+    bool stereo_screen = false;
+
     // Used only by ImmersiveProjection: Aurora left each eye transparent outside
     // the race's 2D-layer screen (AuroraStereoFrame::window), so the projection
     // layer is blended by its alpha over whatever is under it.
@@ -191,6 +196,65 @@ struct OpenXRPresentation {
 
     OpenXRPanelLayer panel;
 };
+
+// How many eye images a presentation is rendered into: the virtual screen's one
+// picture serves both eyes, unless each has its own.
+inline uint32_t OpenXRRenderedEyes(const OpenXRPresentation& presentation) noexcept {
+    return presentation.mode == OpenXRFrameMode::VirtualScreen && !presentation.stereo_screen ? 1u : kOpenXREyeCount;
+}
+
+struct OpenXRScreenImage {
+    XrSwapchain swapchain = XR_NULL_HANDLE;
+    uint32_t width = 0;
+    uint32_t height = 0;
+};
+
+// The virtual screen's layers, from the retained eye images: one quad for both
+// eyes, or one for each (OpenXRPresentation::stereo_screen). Returns how many of
+// `quads` it filled.
+inline uint32_t OpenXRScreenQuadLayers(const OpenXRPresentation& presentation,
+                                       const std::array<OpenXRScreenImage, kOpenXREyeCount>& images,
+                                       XrSpace app_space, XrSpace view_space,
+                                       std::array<XrCompositionLayerQuad, kOpenXREyeCount>& quads) noexcept {
+    const uint32_t count = OpenXRRenderedEyes(presentation);
+    for (uint32_t eye = 0; eye < count; ++eye) {
+        const OpenXRScreenImage& image = images[eye];
+        XrCompositionLayerQuad quad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+        quad.layerFlags = 0;
+        quad.eyeVisibility = count == 1 ? XR_EYE_VISIBILITY_BOTH
+                             : eye == 0 ? XR_EYE_VISIBILITY_LEFT
+                                        : XR_EYE_VISIBILITY_RIGHT;
+        quad.subImage.swapchain = image.swapchain;
+        // Only the picture, not the black bands letterboxing it into the eye-sized image: they
+        // would frame it against the room. An eye's own picture fills its image instead.
+        const XrRect2Di picture =
+            OpenXRVirtualScreenContentRect(image.width, image.height, presentation.quad_content_aspect);
+        quad.subImage.imageRect =
+            count == 1 ? picture
+                       : XrRect2Di{{0, 0}, {static_cast<int32_t>(image.width), static_cast<int32_t>(image.height)}};
+        quad.subImage.imageArrayIndex = 0;
+        if (presentation.quad_anchored) {
+            // Placed in the application space, so the screen keeps its place
+            // in the room while the player looks around it.
+            quad.space = app_space;
+            quad.pose = presentation.quad_pose;
+        } else {
+            // No head pose to anchor against yet: keep it in front of the
+            // player so the menus are never left stranded behind them.
+            quad.space = view_space;
+            quad.pose.orientation = {0.0f, 0.0f, 0.0f, 1.0f};
+            quad.pose.position = {0.0f, 0.0f, -std::max(0.25f, presentation.quad_distance_meters)};
+        }
+        // The whole image would be quad_width_meters across: the crop keeps that size per pixel,
+        // so the picture stays exactly where the pointer and the settings panel expect it.
+        const float meters_per_pixel =
+            std::max(0.25f, presentation.quad_width_meters) / static_cast<float>(std::max(1u, image.width));
+        quad.size.width = meters_per_pixel * static_cast<float>(picture.extent.width);
+        quad.size.height = meters_per_pixel * static_cast<float>(picture.extent.height);
+        quads[eye] = quad;
+    }
+    return count;
+}
 
 struct OpenXRBackendFrame {
     OpenXRFrame xr_frame;

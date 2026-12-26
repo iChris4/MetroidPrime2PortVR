@@ -3,6 +3,9 @@
 #include "Kyoto/Basics/COsContext.hpp"
 #include "Kyoto/Input/CControllerGamepadData.hpp"
 #include "Kyoto/Math/CMath.hpp"
+#ifdef TARGET_PC
+#include "port_overlay.h"
+#endif
 
 const float CFinalInput::kInput_AnalogOnThreshhold = 0.7f;
 const float CFinalInput::kInput_AnalogTriggerOnThreshhold = 0.05f;
@@ -91,6 +94,9 @@ CFinalInput::CFinalInput(int channel, float dt, const CControllerGamepadData& da
 }
 
 static bool sIsAnalogPressed[4][4] = {};
+#ifdef TARGET_PC
+static PortMenuStick::Way sPortMenuWay[4] = {};
+#endif
 
 void CFinalInput::InitializeAnalog(float leftDiv, float rightDiv) {
   mAnaLeftX = CMath::Clamp(-1.f, mAnaLeftX / leftDiv, 1.f);
@@ -157,6 +163,25 @@ void CFinalInput::InitializeAnalog(float leftDiv, float rightDiv) {
     mB26_enableAnaRightXP = false;
     sIsAnalogPressed[mControllerIdx][3] = false;
   }
+#ifdef TARGET_PC
+  // Port: what menus make of the left stick (port_menu_stick.h). The Original experience keeps the
+  // game's own reading, where never more than one axis is over its limit.
+  PortMenuStick::Way& way = sPortMenuWay[mControllerIdx];
+  const PortMenuStick::Way before = way;
+  if (PortOverlay::OriginalExperience()) {
+    way = mAnaLeftY > 0.7f    ? PortMenuStick::kWay_Up
+          : mAnaLeftY < -0.7f ? PortMenuStick::kWay_Down
+          : mAnaLeftX < -0.7f ? PortMenuStick::kWay_Left
+          : mAnaLeftX > 0.7f  ? PortMenuStick::kWay_Right
+                            : PortMenuStick::kWay_None;
+  } else {
+    way = PortMenuStick::Read(way, mAnaLeftX, mAnaLeftY);
+  }
+  mPortMenuWay = way;
+  const bool pushed = way != before;
+  mB24_enableAnaLeftXP = pushed && (DLALeft() || DLARight());
+  mB25_enableAnaLeftYP = pushed && (DLAUp() || DLADown());
+#endif
 }
 
 CFinalInput CFinalInput::ScaleAnalogueSticks(float leftDiv, float rightDiv) const {

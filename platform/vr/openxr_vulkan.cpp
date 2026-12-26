@@ -414,8 +414,7 @@ public:
             return OpenXRBeginStatus::Ready;
         }
 
-        const uint32_t target_count =
-            presentation.mode == OpenXRFrameMode::VirtualScreen ? 1u : kOpenXREyeCount;
+        const uint32_t target_count = OpenXRRenderedEyes(presentation);
         if (target_count == 1) {
             frame.render_width[1] = frame.render_width[0];
             frame.render_height[1] = frame.render_height[0];
@@ -588,8 +587,7 @@ public:
             return OpenXRBeginStatus::Ready;
         }
 
-        const uint32_t target_count =
-            presentation.mode == OpenXRFrameMode::VirtualScreen ? 1u : kOpenXREyeCount;
+        const uint32_t target_count = OpenXRRenderedEyes(presentation);
         if (target_count == 1) {
             packet.render_width[1] = packet.render_width[0];
             packet.render_height[1] = packet.render_height[0];
@@ -866,7 +864,7 @@ public:
     }
 
     static uint32_t presentation_target_count(const OpenXRPresentation& presentation) noexcept {
-        return presentation.mode == OpenXRFrameMode::VirtualScreen ? 1u : kOpenXREyeCount;
+        return OpenXRRenderedEyes(presentation);
     }
 
     bool RepeatFrame(const OpenXRBackendFrame& frame) {
@@ -918,32 +916,15 @@ public:
         diagnostics::OnLayer(fresh);
         const auto& frame = retained_frame_;
         if (frame.presentation.mode == OpenXRFrameMode::VirtualScreen) {
-            XrCompositionLayerQuad quad{XR_TYPE_COMPOSITION_LAYER_QUAD};
-            quad.layerFlags = 0;
-            quad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
-            quad.subImage.swapchain = retained_swapchains_[0].handle;
-            // Only the picture, not the black bands letterboxing it into the eye-sized image: they
-            // would frame it against the passthrough view.
-            const uint32_t image_width = retained_swapchains_[0].width;
-            quad.subImage.imageRect = OpenXRVirtualScreenContentRect(
-                image_width, retained_swapchains_[0].height, frame.presentation.quad_content_aspect);
-            quad.subImage.imageArrayIndex = 0;
-            if (frame.presentation.quad_anchored) {
-                quad.space = runtime_->AppSpace();
-                quad.pose = frame.presentation.quad_pose;
-            } else {
-                quad.space = runtime_->ViewSpace();
-                quad.pose.orientation = {0.0f, 0.0f, 0.0f, 1.0f};
-                quad.pose.position = {
-                    0.0f, 0.0f, -std::max(0.25f, frame.presentation.quad_distance_meters)};
-            }
-            // The whole image would be quad_width_meters across: the crop keeps that size per pixel,
-            // so the picture stays exactly where the pointer and the settings panel expect it.
-            const float meters_per_pixel =
-                std::max(0.25f, frame.presentation.quad_width_meters) / static_cast<float>(image_width);
-            quad.size.width = meters_per_pixel * static_cast<float>(quad.subImage.imageRect.extent.width);
-            quad.size.height = meters_per_pixel * static_cast<float>(quad.subImage.imageRect.extent.height);
-            return EndFrameWithPanel(frame, reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quad));
+            std::array<XrCompositionLayerQuad, kOpenXREyeCount> quads{};
+            const std::array<OpenXRScreenImage, kOpenXREyeCount> images{{
+                {retained_swapchains_[0].handle, retained_swapchains_[0].width, retained_swapchains_[0].height},
+                {retained_swapchains_[1].handle, retained_swapchains_[1].width, retained_swapchains_[1].height}}};
+            const uint32_t count = OpenXRScreenQuadLayers(frame.presentation, images, runtime_->AppSpace(),
+                                                          runtime_->ViewSpace(), quads);
+            return EndFrameWithPanel(frame, reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quads[0]),
+                                     count > 1 ? reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quads[1])
+                                               : nullptr);
         }
         std::array<XrCompositionLayerProjectionView, kOpenXREyeCount> views{};
         for (uint32_t eye = 0; eye < kOpenXREyeCount; ++eye) {
@@ -976,10 +957,11 @@ public:
     // window (never under a fully immersive projection, which covers the
     // whole view), and, while the retained frame rendered it, under the settings
     // panel's layer.
-    bool EndFrameWithPanel(const OpenXRBackendFrame& frame, const XrCompositionLayerBaseHeader* scene) {
+    bool EndFrameWithPanel(const OpenXRBackendFrame& frame, const XrCompositionLayerBaseHeader* scene,
+                           const XrCompositionLayerBaseHeader* right_eye = nullptr) {
         const auto& panel = frame.presentation.panel;
         std::array<XrCompositionLayerQuad, kOpenXRPanelMaxLayers> panel_quads{};
-        const XrCompositionLayerBaseHeader* layers[2 + kOpenXRPanelMaxLayers] = {};
+        const XrCompositionLayerBaseHeader* layers[3 + kOpenXRPanelMaxLayers] = {};
         uint32_t count = 0;
         if (const XrCompositionLayerBaseHeader* passthrough = passthrough_.Layer();
             passthrough != nullptr && (frame.presentation.mode == OpenXRFrameMode::VirtualScreen ||
@@ -987,6 +969,9 @@ public:
             layers[count++] = passthrough;
         }
         layers[count++] = scene;
+        if (right_eye != nullptr) {
+            layers[count++] = right_eye;
+        }
         if (retained_panel_valid_ && panel.requested && panel.placed) {
             const uint32_t quads =
                 OpenXRPanelQuadLayers(panel, runtime_->AppSpace(), retained_panel_swapchain_.handle, panel_quads);

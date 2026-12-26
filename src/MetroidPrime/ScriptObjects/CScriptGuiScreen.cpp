@@ -121,6 +121,17 @@ CScriptGuiFrontEndScreen::CScriptGuiFrontEndScreen(TUniqueId uid, const rstl::st
 CScriptGuiFrontEndScreen::~CScriptGuiFrontEndScreen() { CGameOptions::SetFrontEndActive(false); }
 
 #ifdef TARGET_PC
+rstl::vector< TUniqueId > CScriptGuiFrontEndScreen::PortResetPages(const CStateManager& mgr) {
+  const CObjectList& objects = mgr.GetObjectListById(kOL_All);
+  for (int i = objects.GetFirstObjectIndex(); i != -1; i = objects.GetNextObjectIndex(i)) {
+    if (const CScriptGuiFrontEndScreen* screen =
+            dynamic_cast< const CScriptGuiFrontEndScreen* >(objects[i])) {
+      return screen->FindConnectedObjects(mgr, kSS_DarkDamage, kSM_None);
+    }
+  }
+  return rstl::vector< TUniqueId >();
+}
+
 // Trilogy's smaller FrontEnd.pak drops the multiplayer menu connections: a missing entry is a
 // null widget instead of an out-of-range read.
 static TUniqueId PortIdAt(const rstl::vector< TUniqueId >& ids, int i) {

@@ -11,19 +11,108 @@
 #include "MetaRender/CCubeRenderer.hpp"
 #include "MetroidPrime/CActorParameters.hpp"
 #include "MetroidPrime/CGameGlobalObjects.hpp"
+#include "MetroidPrime/CPortTitleVrOptions.hpp"
 #include "MetroidPrime/CSaveGameScreen.hpp"
 #include "MetroidPrime/CStateManager.hpp"
 #include "MetroidPrime/ScriptLoader.hpp"
 #include "MetroidPrime/ScriptLoader/SLdrFrontEndDataNetwork.hpp"
 #include "MetroidPrime/ScriptLoaderRel.hpp"
 #include "MetroidPrime/ScriptObjects/CScriptColorModulate.hpp"
+#include "MetroidPrime/ScriptObjects/CScriptGuiFrontEndScreen.hpp"
 #include "MetroidPrime/ScriptObjects/CScriptGuiWidget.hpp"
 #include "MetroidPrime/ScriptObjects/CScriptPlatform.hpp"
+#include "MetroidPrime/ScriptObjects/CScriptSequenceTimer.hpp"
+#include "MetroidPrime/ScriptObjects/CScriptSound.hpp"
 #include "MetroidPrime/ScriptObjects/CScriptTextPane.hpp"
 #include "MetroidPrime/TCastTo.hpp"
 #include "MetroidPrime/Tweaks/CTweakGui.hpp"
 #include "REL/REL_Setup.h"
 #include "rstl/algorithm.hpp"
+
+#ifdef TARGET_PC
+#include "vr/vr_view.h"
+
+#include <algorithm>
+#include <optional>
+#include <vector>
+
+namespace {
+// The title's VR Settings, whose nodes the root has beside the level's.
+std::unique_ptr< CPortTitleVrOptions > sPortVrOptions;
+
+CPortTitleVrOptions* PortVrOptionsOf(const CScriptFrontEndDataNetwork* root) {
+  return sPortVrOptions && sPortVrOptions->Root() == root ? sPortVrOptions.get() : nullptr;
+}
+
+// What stands at the root's nodes, as it last placed them (UpdateTransition), and where it is.
+struct {
+  const CScriptFrontEndDataNetwork* root = nullptr;
+  std::vector< ushort > riders;
+  CVector3f center = CVector3f::Zero();
+  float radius = 0.f;
+} sPortNodes;
+
+// A platform's riders follow it, and those that are platforms have their own.
+void PortAddRiders(CStateManager& mgr, const CScriptPlatform& platform) {
+  const rstl::vector< TUniqueId > ids(
+      platform.FindConnectedObjects(mgr, kSS_Play, kSM_Activate));
+  for (int i = 0; i < ids.size(); ++i) {
+    std::vector< ushort >& riders = sPortNodes.riders;
+    if (std::find(riders.begin(), riders.end(), ids[i].value) != riders.end()) {
+      continue;
+    }
+    riders.push_back(ids[i].value);
+    if (const CScriptPlatform* rider =
+            TCastToConstPtr< CScriptPlatform >(mgr.GetObjectById(ids[i]))) {
+      PortAddRiders(mgr, *rider);
+    }
+  }
+}
+
+// PrimedGun Echoes: the options' Display page sets a television up (brightness, position, stretch),
+// and nothing in the port reads those.
+bool PortIsTelevisionPage(const CStateManager& mgr, TUniqueId id) {
+  const rstl::vector< TUniqueId > pages(CScriptGuiFrontEndScreen::PortResetPages(mgr));
+  return pages.size() != 0 && pages[0] == id;
+}
+} // namespace
+
+bool CScriptFrontEndDataNetwork::PortStandsAtNode(TUniqueId actor, CVector3f& center,
+                                                  float& radius) {
+  const std::vector< ushort >& riders = sPortNodes.riders;
+  if (std::find(riders.begin(), riders.end(), actor.value) == riders.end()) {
+    return false;
+  }
+  center = sPortNodes.center;
+  radius = sPortNodes.radius;
+  return true;
+}
+
+std::unique_ptr< CScriptFrontEndDataNetwork >
+CScriptFrontEndDataNetwork::PortCopy(const CStateManager& mgr) const {
+  rstl::vector< SConnection > connections;
+  const rstl::vector< SConnection >& all = GetConnectionList();
+  connections.reserve(all.size());
+  for (int i = 0; i < all.size(); ++i) {
+    if (all[i].state != kSS_PressA && all[i].state != kSS_PressB) {
+      continue;
+    }
+    const CEntity* target = mgr.GetObjectById(mgr.GetIdForScript(all[i].objId));
+    if (dynamic_cast< const CScriptSound* >(target) != nullptr ||
+        dynamic_cast< const CScriptSequenceTimer* >(target) != nullptr) {
+      connections.push_back(all[i]);
+    }
+  }
+  std::unique_ptr< CScriptFrontEndDataNetwork > copy(rs_new CScriptFrontEndDataNetwork(
+      kInvalidUniqueId, rstl::string_l("PortVrOptions"),
+      CEntityInfo(GetCurrentAreaId(), connections, true), GetTransform(), mShrinkSpline,
+      mMoveSpline, mExpandSpline, mMoveInSpline, false, false, true, false, true, mIsLocked, false,
+      false, mHotDotTexture, mHotDotHaloTexture, mHotDotAButtonTexture, mSelectedColor,
+      mUnselectedMinColor, mUnselectedMaxColor, mDisabledColor, mRotationSound,
+      mRotationSoundVolume, mShrinkTime, mMoveTime, mExpandTime, mMoveInTime, mConnectionRadius));
+  return copy;
+}
+#endif
 
 // Guessed name. One billboard queued by RenderNode, sorted back to front.
 struct SRenderItem {
@@ -71,12 +160,22 @@ SDataNetworkNode::SDataNetworkNode(TUniqueId id, int index, int parent, const bo
 
 // @ fn_59_66D4
 CScriptFrontEndDataNetwork* SDataNetworkNode::GetNetwork(CStateManager& mgr) {
+#ifdef TARGET_PC
+  if (mId == kInvalidUniqueId && sPortVrOptions) {
+    return sPortVrOptions->NetworkOf(mIndex);
+  }
+#endif
   return TCastToPtr< CScriptFrontEndDataNetwork >(mgr.ObjectById(mId));
 }
 
 // @ fn_59_6708
 const CScriptFrontEndDataNetwork*
 SDataNetworkNode::GetConstNetwork(const CStateManager& mgr) const {
+#ifdef TARGET_PC
+  if (mId == kInvalidUniqueId && sPortVrOptions) {
+    return sPortVrOptions->NetworkOf(mIndex);
+  }
+#endif
   return TCastToConstPtr< CScriptFrontEndDataNetwork >(mgr.GetObjectById(mId));
 }
 
@@ -314,6 +413,15 @@ void CScriptFrontEndDataNetwork::Think(float dt, CStateManager& mgr) {
   }
 
   const CSaveGameScreen* saveScreen = mgr.mSaveGameScreen.get();
+#ifdef TARGET_PC
+  if (CPortTitleVrOptions* options = PortVrOptionsOf(this)) {
+    // Before the press that opens one of its options, so that it isn't also the first in there.
+    const bool ready =
+        saveScreen == nullptr || saveScreen->GetUIType() == CSaveGameScreen::kUIT_SaveReady;
+    const int controller = mControllers.size() == 0 ? mController : mControllers[mActiveController];
+    options->Think(dt, mgr, ready ? &mgr.mFinalInputs[controller] : nullptr);
+  }
+#endif
   if (saveScreen == nullptr || saveScreen->GetUIType() == CSaveGameScreen::kUIT_SaveReady) {
     if (mControllers.size() == 0) {
       const CFinalInput& input = mgr.mFinalInputs[mController];
@@ -371,11 +479,20 @@ void CScriptFrontEndDataNetwork::BuildNetwork(CStateManager& mgr) {
               TCastToPtr< CScriptFrontEndDataNetwork >(mgr.ObjectById(*it))) {
         net->SetRootId(GetUniqueId());
         const int child = AddNode(mgr, *it, i);
+#ifdef TARGET_PC
+        // Nobody's child is never drawn or chosen, and its name stays invisible.
+        if (PortIsTelevisionPage(mgr, *it)) {
+          continue;
+        }
+#endif
         mNodes[i].AddChild(child);
       }
     }
   }
   LayoutChildren(0, mgr);
+#ifdef TARGET_PC
+  sPortVrOptions = CPortTitleVrOptions::Read(*this, mgr);
+#endif
 }
 
 // @ fn_59_521C
@@ -600,6 +717,9 @@ void CScriptFrontEndDataNetwork::UpdateTransition(CStateManager& mgr, float dt) 
     renderIdx = mPrevIndex;
   }
   UpdateRenderPositions(mgr, renderIdx, dt);
+#ifdef TARGET_PC
+  sPortNodes = {this, {}, GetTransform().GetTranslation(), mConnectionRadius};
+#endif
 
   for (rstl::vector< SDataNetworkNode >::iterator it = mNodes.begin(); it != mNodes.end(); ++it) {
     const float alpha = it->x60 * GetModelFlags().GetColorRef().GetAlpha();
@@ -661,6 +781,9 @@ void CScriptFrontEndDataNetwork::UpdateTransition(CStateManager& mgr, float dt) 
         const CVector3f offset = nodeXf.TransposeRotate(renderPos - nodeXf.GetTranslation());
         platformXf.SetTranslation(GetTransform().GetTranslation() + offset);
         platform->SetTransformIfNoPositionSpline(platformXf);
+#ifdef TARGET_PC
+        PortAddRiders(mgr, *platform);
+#endif
         CColor color = CColor::Lerp(mUnselectedMinColor, mUnselectedMaxColor, it->x5c);
         if (disabled) {
           color = mDisabledColor;
@@ -679,6 +802,11 @@ void CScriptFrontEndDataNetwork::UpdateTransition(CStateManager& mgr, float dt) 
       }
     }
   }
+#ifdef TARGET_PC
+  if (CPortTitleVrOptions* options = PortVrOptionsOf(this)) {
+    options->Place(dt, mgr);
+  }
+#endif
 }
 
 void CScriptFrontEndDataNetwork::SimulateChildren(CStateManager& mgr, int idx, float dt) {
@@ -889,6 +1017,10 @@ void CScriptFrontEndDataNetwork::Render(const CStateManager& mgr) const {
   if (!mIsRoot) {
     return;
   }
+#ifdef TARGET_PC
+  std::optional< PortVr::VrTitleModel3D > inDepth(
+      std::in_place, GetTransform().GetTranslation(), mConnectionRadius);
+#endif
   CVector3f pos = mNodes[mCurIndex].GetRenderPos();
   const CTransform4f rot(mOrientation.BuildTransform4f());
   CGraphics::SetCullMode(kCM_None);
@@ -919,6 +1051,16 @@ void CScriptFrontEndDataNetwork::Render(const CStateManager& mgr) const {
     RenderNode(mgr, CTransform4f::Translate(pos) * rot, mCurIndex, 1.f - mTransitionT);
     break;
   }
+#ifdef TARGET_PC
+  const CPortTitleVrOptions* options = PortVrOptionsOf(this);
+  if (options != nullptr) {
+    options->Draw(mgr);
+  }
+  inDepth.reset();
+  if (options != nullptr) {
+    options->DrawHelp(mgr);
+  }
+#endif
   CGraphics::SetCullMode(kCM_Front);
 }
 
@@ -1117,6 +1259,16 @@ const bool CScriptFrontEndDataNetwork::HandleButtons(const CFinalInput& input, C
         const int selected = node->GetSelectedChild();
         if (selected != -1) {
           node = &mNodes[node->mChildren[selected]];
+#ifdef TARGET_PC
+          if (node->GetId() == kInvalidUniqueId) {
+            // One of the VR Settings'; only the groups open like the others.
+            if (!sPortVrOptions->Press(node->mIndex, mgr)) {
+              current->SendScriptMsgs(kSS_PressA, mgr);
+              SetSelection(mgr, node->mIndex, !GetActive());
+            }
+            return handled;
+          }
+#endif
           if (node->GetConstNetwork(mgr)->mIsLocked) {
             node->GetNetwork(mgr)->SendScriptMsgs(kSS_ResistedDamage, mgr);
           } else {
@@ -1359,4 +1511,13 @@ void RELExit() { SetSFrontEndDataNetwork_FuncPtrs(nullptr); }
 #endif
 
 // @ fn_59_0
-CScriptFrontEndDataNetwork::~CScriptFrontEndDataNetwork() {}
+CScriptFrontEndDataNetwork::~CScriptFrontEndDataNetwork() {
+#ifdef TARGET_PC
+  if (sPortNodes.root == this) {
+    sPortNodes = {};
+  }
+  if (PortVrOptionsOf(this) != nullptr) {
+    sPortVrOptions.reset();
+  }
+#endif
+}

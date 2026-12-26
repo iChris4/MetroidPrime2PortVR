@@ -22,7 +22,10 @@ public:
     kS_Unknown8 = 8,
     kS_Unknown9 = 9,
     kS_Unknown10 = 10,
-    kS_Unknown11 = 11
+    kS_Unknown11 = 11,
+#ifdef TARGET_PC
+    kS_PortVr = 12 // the headset's (CPortVrScanTree.hpp)
+#endif
   };
 
   CScanTreeMenu(int id, const SLdrTransform& transform, CAssetId nameStringTable,
@@ -37,11 +40,11 @@ public:
   bool AreResourcesLoaded();
   ENodeType GetNodeType() const;
 
-  int GetOptionCount() const;
-  rstl::wstring GetOptionName(int index) const;
-  void ApplyOption(int index);
-  int GetCurrentOptionIndex() const;
-  void ApplySelectedOption();
+  SCAN_TREE_VIRTUAL int GetOptionCount() const;
+  SCAN_TREE_VIRTUAL rstl::wstring GetOptionName(int index) const;
+  SCAN_TREE_VIRTUAL void ApplyOption(int index);
+  SCAN_TREE_VIRTUAL int GetCurrentOptionIndex() const;
+  SCAN_TREE_VIRTUAL void ApplySelectedOption();
   int GetSelectedOption() const;
   void RefreshSelectedOption();
   ESetting GetSetting() const;

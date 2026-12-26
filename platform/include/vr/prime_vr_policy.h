@@ -59,6 +59,8 @@ struct PrimeVRPolicySnapshot {
     VRGameMode game_mode = VRGameMode::Unknown;
     uint64_t game_frame = 0;
     bool session_active = false;
+    // The virtual screen has something in depth: each eye gets its own picture of it.
+    bool stereo_screen = false;
     // Changes whenever the stable presentation-safety state changes (config,
     // session, game mode class); never per frame.
     uint64_t safety_generation = 1;
@@ -75,6 +77,9 @@ void PrimeVRPolicyReset() noexcept;
 void PrimeVRPolicyConfigure(const PrimeVRPolicyConfig& config) noexcept;
 void PrimeVRPolicySetSessionActive(bool active) noexcept;
 void PrimeVRPolicyPublishGameMode(VRGameMode mode, uint64_t game_frame) noexcept;
+// The game's frame places something in depth on the virtual screen (AURORA_STEREO_ROUTE_ANCHORED_3D
+// outside the immersive view), or no longer does; kept until it says otherwise.
+void PrimeVRPolicySetStereoScreen(bool stereo) noexcept;
 PrimeVRPolicySnapshot PrimeVRPolicyGetSnapshot() noexcept;
 // What the current config and session would show for `mode`, without
 // publishing it: the game thread asks before it draws a frame for that mode.

@@ -176,7 +176,7 @@ hp, hp_max, visor, beam, freecam) for scripts.
 - `touchact <actor id> <other id>` — run an actor's touch handler for the other actor (coverage)
 - `trigcall <id> <trigger name> [arg]` — run one named trigger function of an actor once
 - `uevent <id> <type> [dt]` — call an actor's user-event handler with an event type (coverage)
-- `title` — quit to the title: the game restarts as after the pause menu's Quit
+- `title` — quit to the title: the game restarts as after the pause menu's Quit Game in the Original experience
 - `window [<width> <height>]` — the window size in pixels; with two numbers, leave fullscreen and resize
 - `pipetrim [frames]` — release built pipelines unused for that many frames (16 minimum) at the next frame start, as Android's onTrimMemory does; Aurora logs `pipeline cache: evicted N`. They rebuild on their next draw
 - `save export [<path>]` — write the card's save file out (default: save-backups/)

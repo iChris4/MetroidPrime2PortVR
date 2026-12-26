@@ -64,6 +64,11 @@ public:
   void LoadAsync();
 
 private:
+#ifdef TARGET_PC
+  void PortAddVrSettings();
+  rstl::rc_ptr< CScanTreeCategory > PortFindCategory(int parent, const char* name) const;
+#endif
+
   int mSelectedNode;
   int mPreviousNode;
   float mTransition;

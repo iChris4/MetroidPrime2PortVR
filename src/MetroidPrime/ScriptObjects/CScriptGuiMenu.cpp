@@ -353,6 +353,12 @@ bool CScriptGuiMenu::ProcessMenuInput(const CFinalInput& input, CStateManager& m
   bool prev = mVertical ? input.DLAUp() || input.DDPUp() : input.DLALeft() || input.DDPLeft();
   bool next = mVertical ? input.DLADown() || input.DDPDown() : input.DLARight() || input.DDPRight();
 
+#ifdef TARGET_PC
+  // Port: a stick flicked straight over to the other side starts afresh there.
+  if (prev) {
+    mNextRepeat.Update(input.DeltaTime(), false);
+  }
+#endif
   if (mPrevRepeat.Update(input.DeltaTime(), prev) && prev) {
     mgr.SendScriptMsg(this, GetUniqueId(), kSM_Decrement);
   } else if (!prev && mNextRepeat.Update(input.DeltaTime(), next) && next) {

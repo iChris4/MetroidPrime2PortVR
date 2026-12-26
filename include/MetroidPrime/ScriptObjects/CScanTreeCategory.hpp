@@ -20,6 +20,9 @@ public:
   int GetSelectedChild() const;
   int GetChild(int index) const;
   int GetChildCount() const;
+#ifdef TARGET_PC
+  void PortAddChild(int node) { mChildren.push_back(node); }
+#endif
 
 private:
   rstl::vector< int > mChildren;

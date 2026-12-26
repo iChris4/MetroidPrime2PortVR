@@ -1557,7 +1557,9 @@ std::array<uint32_t, 2> stage_stereo_uniforms(const uint8_t* mono, Range monoRan
   const bool onScreen = screen.valid();
   // 2D content and full-screen effects: the same uniform in both eyes.
   const std::array<uint32_t, 2> same{monoRange.offset, monoRange.offset};
-  if (route == AURORA_STEREO_ROUTE_FULLSCREEN || (screenRoute && !onScreen)) {
+  // So is all but what is placed in 3D, in a picture of the virtual screen (StereoFrameState::screen).
+  if (route == AURORA_STEREO_ROUTE_FULLSCREEN || (screenRoute && !onScreen) ||
+      (state.screen && route != AURORA_STEREO_ROUTE_ANCHORED_3D)) {
     return state.multiview ? stage_eye_clips({monoProjection, monoProjection}, false) : same;
   }
   // An orthographic draw is 2D content, identical in both eyes, unless its
@@ -1632,7 +1634,8 @@ std::array<uint32_t, 2> stage_stereo_uniforms(const uint8_t* mono, Range monoRan
                                       headLocked || helmet ? state.headLockedOffsetY : 0.0f);
       }
     }
-    return stage_eye_clips(clips, true);
+    // The game's lines are as wide, in the picture of the virtual screen, as in the mono one.
+    return stage_eye_clips(clips, !state.screen);
   }
   const size_t needed =
       2 * (AURORA_ALIGN(static_cast<size_t>(layout.size), alignment) + alignment) + 2 * gx::MaxUniformSize;

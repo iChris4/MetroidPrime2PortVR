@@ -110,8 +110,15 @@ private:
                             float alpha) const;
   void DrawSliderNode(const CTransform4f& view, const CVector3f& origin, int nodeId,
                       float alpha) const;
+#ifdef TARGET_PC
+  void DrawSlider(const CTransform4f& view, const CVector3f& position, float scale, float width,
+                  float value, float previousValue, float textOffset, float alpha,
+                  const rstl::wstring* portText = nullptr) const;
+  void PortDrawHelp(const CTransform4f& view) const;
+#else
   void DrawSlider(const CTransform4f& view, const CVector3f& position, float scale, float width,
                   float value, float previousValue, float textOffset, float alpha) const;
+#endif
   void DrawMenuNode(const CTransform4f& view, const CVector3f& origin, int nodeId,
                     float alpha) const;
   void DrawModels(int nodeId, float alpha) const;
@@ -181,6 +188,10 @@ private:
   int mPage;
   float mPulseTime;
   rstl::auto_ptr< CQuitGameScreen > mQuitScreen;
+#ifdef TARGET_PC
+  bool mPortQuitting = false; // Quit Game has asked the port to close
+  rstl::auto_ptr< CGuiTextSupport > mPortHelpText;
+#endif
   int mLeftStickIcon;
   int mRightStickIcon;
   float mLegendHiddenAmount;

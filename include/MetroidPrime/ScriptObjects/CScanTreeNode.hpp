@@ -10,6 +10,15 @@
 class CStringTable;
 class SLdrTransform;
 
+// Port: the headset's options are nodes too, which answer these from its settings
+// (CPortVrScanTree.hpp).
+#ifdef TARGET_PC
+class CPortVrOptionNode;
+#define SCAN_TREE_VIRTUAL virtual
+#else
+#define SCAN_TREE_VIRTUAL
+#endif
+
 // Class, method and member names are guessed.
 class CScanTreeNode {
 public:
@@ -44,7 +53,11 @@ public:
   void SetVelocity(const CVector3f& velocity);
   CVector3f GetVelocity() const;
   const rstl::string& GetNameStringName() const;
-  rstl::wstring GetName() const;
+  SCAN_TREE_VIRTUAL rstl::wstring GetName() const;
+#ifdef TARGET_PC
+  virtual CPortVrOptionNode* PortVrOption() { return nullptr; }
+  CAssetId PortNameTable() const;
+#endif
   void SetParentNode(int node);
   int GetParentNode() const;
   int GetId() const;

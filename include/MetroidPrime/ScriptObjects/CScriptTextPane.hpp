@@ -5,6 +5,9 @@
 
 #include "Kyoto/Text/CGuiTextSupport.hpp"
 #include "Kyoto/Text/CStringTable.hpp"
+#ifdef TARGET_PC
+#include <memory>
+#endif
 
 class CScriptTextPane : public CActor {
 #ifdef TARGET_PC
@@ -40,6 +43,13 @@ public:
   TUniqueId PortAddDetailsPane(CStateManager& mgr, float lineOffset, float scale) const;
   // Moves this details pane with `title` (same lineOffset as PortAddDetailsPane).
   void PortFollow(const CScriptTextPane& title, float lineOffset);
+  // A pane like this one that is no object of the level, to be drawn by whoever has it, in the
+  // order it is drawn in; with another box to hold its text, in the world's units and the font's.
+  std::unique_ptr< CScriptTextPane > PortCopy() const;
+  std::unique_ptr< CScriptTextPane > PortCopy(float width, float height, int extentX,
+                                              int extentY) const;
+  // The string `name` of its string table, empty without one.
+  rstl::wstring PortString(const char* name) const;
   // Whether the pane shows its string table's string `name` (any language), as placed.
   bool PortShowsString(const char* name) const;
 #endif

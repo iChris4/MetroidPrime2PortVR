@@ -649,7 +649,9 @@ void end_frame(uint64_t contentTag) noexcept {
   bool monoUnneeded = false;
   {
     const auto stereo = gfx::recorded_stereo_state();
-    monoUnneeded = (headsetOwnsDisplay || mirrorSkipsMono) && stereo.active && stereo.immersive &&
+    // The eyes of a virtual screen shown in depth (StereoFrameState::screen) are stretched over
+    // their images: the window keeps the flat picture for it.
+    monoUnneeded = (headsetOwnsDisplay || (mirrorSkipsMono && !stereo.screen)) && stereo.active && stereo.immersive &&
                    stereo.contentTag == contentTag && !g_screenshotRequested.load(std::memory_order_acquire) &&
                    !gfx::depth_peek::snapshot_wanted();
     gfx::set_final_pass_mono_unneeded(monoUnneeded);

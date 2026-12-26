@@ -78,6 +78,9 @@ struct StereoEyeOutput {
 struct StereoFrameState {
   bool active = false;    // the provider handed over a packet for this frame
   bool immersive = false; // the packet replays per eye (mode, tag and targets all checked at begin)
+  // The eyes are two pictures of the virtual screen (AuroraStereoFrame::screen): only what is
+  // placed in 3D differs between them.
+  bool screen = false;
   // The eye passes are one Vulkan multiview pass each (stereo_multiview.hpp),
   // decided with the targets at begin.
   bool multiview = false;

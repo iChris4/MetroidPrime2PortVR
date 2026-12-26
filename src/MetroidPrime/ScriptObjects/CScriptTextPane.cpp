@@ -255,6 +255,37 @@ void CScriptTextPane::PortFollow(const CScriptTextPane& title, float lineOffset)
                CTransform4f::Translate(0.f, 0.f, -lineOffset * title.mHeight * title.mRenderScale));
 }
 
+std::unique_ptr< CScriptTextPane > CScriptTextPane::PortCopy() const {
+  std::unique_ptr< CScriptTextPane > pane =
+      PortCopy(mWidth, mHeight, mTextSupport.GetTextBoundingWidth(),
+               mTextSupport.GetTextBoundingHeight());
+  pane->mPivotOffset = mPivotOffset;
+  return pane;
+}
+
+std::unique_ptr< CScriptTextPane > CScriptTextPane::PortCopy(float width, float height, int extentX,
+                                                             int extentY) const {
+  const CGuiTextSupport& ts = mTextSupport;
+  return std::unique_ptr< CScriptTextPane >(rs_new CScriptTextPane(
+      kInvalidUniqueId, rstl::string_l("PortPane"),
+      CEntityInfo(GetCurrentAreaId(), rstl::vector< SConnection >(), true), GetTransform(),
+      CVector3f(0.5f * width, 0.f, 0.f), width, height, extentX, extentY, ts.PortFontColor(),
+      ts.PortOutlineColor(), CColor::White(), ts.GetFontID(), kInvalidAssetId, rstl::string_l(""),
+      mBlendMode, mFadeInTime, mFadeOutTime, ts.PortProperties(), rstl::string_l(""), false, false,
+      false));
+}
+
+rstl::wstring CScriptTextPane::PortString(const char* name) const {
+  if (mDefaultString) {
+    const CStringTable* table = *const_cast< TLockedToken< CStringTable >& >(*mDefaultString);
+    const int index = table->GetStringIndex(name);
+    if (index != -1) {
+      return rstl::wstring(table->GetString(index));
+    }
+  }
+  return rstl::wstring();
+}
+
 bool CScriptTextPane::PortShowsString(const char* name) const {
   if (!mDefaultString) {
     return false;

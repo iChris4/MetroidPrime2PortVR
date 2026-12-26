@@ -36,6 +36,10 @@ public:
   int GetRoundedValue(float rangeMin, float rangeMax) const;
   void StartDecrease(CStateManager& mgr);
   void StartIncrease(CStateManager& mgr);
+#ifdef TARGET_PC
+  ushort PortSlideSfx() const { return mSlideSfx; }
+  int PortSlideSfxVolume() const { return mSlideSfxVolume; }
+#endif
 
 private:
   // Guessed names.

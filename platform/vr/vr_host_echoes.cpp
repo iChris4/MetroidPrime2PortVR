@@ -154,6 +154,10 @@ void PublishGameMode(bool lastFrameDrewWorld, uint64_t framesDrawn) noexcept {
                  sLoggedMode, static_cast< unsigned long long >(framesDrawn),
                  lastFrameDrewWorld ? 1 : 0, ride ? 1 : 0);
   }
+  // The title's menus stand in depth before the virtual screen, which then shows each eye its own
+  // picture. In game the pause menu's do the same in the immersive view.
+  PortVr::PrimeVRPolicySetStereoScreen(PortVr::VrTitleInDepth() &&
+                                       mode == PortVr::VRGameMode::FrontEnd);
   PortVr::PrimeVRPolicyPublishGameMode(mode, framesDrawn);
 }
 

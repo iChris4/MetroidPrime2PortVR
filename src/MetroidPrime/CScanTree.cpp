@@ -187,6 +187,10 @@ rstl::wstring CScanTreeNode::GetName() const {
 
 const rstl::string& CScanTreeNode::GetNameStringName() const { return mNameStringName; }
 
+#ifdef TARGET_PC
+CAssetId CScanTreeNode::PortNameTable() const { return mNameStringTable->GetTag().id; }
+#endif
+
 CVector3f CScanTreeNode::GetVelocity() const { return mVelocity; }
 
 void CScanTreeNode::SetVelocity(const CVector3f& velocity) { mVelocity = velocity; }
@@ -755,6 +759,9 @@ bool CScanTree::PollLoad() {
     ReadScanTree(in, *this);
     mBuffer = rstl::auto_ptr< uchar >(nullptr);
     mLoadRequest = rstl::auto_ptr< CDvdRequest >(nullptr);
+#ifdef TARGET_PC
+    PortAddVrSettings();
+#endif
     InitializeHierarchy();
   }
   return true;

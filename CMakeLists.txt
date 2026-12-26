@@ -1129,6 +1129,11 @@ if(AURORA_SDL3_TARGET)
     target_include_directories(port_pointer_tests PRIVATE platform/include)
     add_test(NAME port_pointer_tests COMMAND port_pointer_tests)
     set_tests_properties(port_pointer_tests PROPERTIES TIMEOUT 30 LABELS port)
+    # How menus read the left stick (port_menu_stick.h): reach, slant, hysteresis, repeats.
+    add_executable(port_menu_stick_tests tests/port_menu_stick.cpp)
+    target_include_directories(port_menu_stick_tests PRIVATE platform/include)
+    add_test(NAME port_menu_stick_tests COMMAND port_menu_stick_tests)
+    set_tests_properties(port_menu_stick_tests PROPERTIES TIMEOUT 30 LABELS port)
     add_executable(port_game_text_tests tests/port_game_text.cpp)
     target_include_directories(port_game_text_tests PRIVATE platform/include)
     add_test(NAME port_game_text_tests COMMAND port_game_text_tests)
@@ -1260,7 +1265,7 @@ if(AURORA_SDL3_TARGET)
         target_compile_options(port_vr_visibility_tests PRIVATE
             "$<$<COMPILE_LANGUAGE:CXX>:-include${CMAKE_CURRENT_SOURCE_DIR}/platform/compat.h>")
     endif()
-    foreach(t stereo look_scan visor_dpad beam_wheel menu snap_turn action_view camera_transition
+    foreach(t stereo look_scan visor_dpad beam_wheel menu options snap_turn action_view camera_transition
               rumble eye_resize directional_move room_scale)
         mp_port_test(port_vr_${t}_tests SOURCES tests/port_vr_${t}.cpp
             INCLUDES platform/include extern/aurora/include extern/aurora/lib)

@@ -132,9 +132,11 @@ typedef struct {
   // Changes whenever the eyes' centre space is set again (a recentre, a height set, a new reference space):
   // a held screen anchor (aurora_set_stereo_screen_anchor) is placed again in the new space.
   uint64_t originGeneration;
-  // Immersive replay only: each eye keeps what it sees through the 2D layer's
-  // screen and is transparent elsewhere (not ported yet; must be false).
-  bool window;
+  // Immersive replay only: the eyes are two pictures of the virtual screen, each over its whole
+  // image. Every draw lands as in the mono picture, except those placed in 3D
+  // (AURORA_STEREO_ROUTE_ANCHORED_3D), which each eye sees through the screen: `viewFromCenter` and
+  // `projection` are the eye's own there, aimed at the screen's edges.
+  bool screen;
 } AuroraStereoFrame;
 
 /**

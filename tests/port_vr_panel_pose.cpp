@@ -12,10 +12,43 @@ void Check(bool condition, const char* message) {
         std::abort();
     }
 }
+
+// The virtual screen: one quad both eyes see, or one for each in the same place.
+void TestScreenQuads() {
+    using namespace PortVr;
+    OpenXRPresentation screen{};
+    screen.mode = OpenXRFrameMode::VirtualScreen;
+    screen.quad_width_meters = 2.f;
+    screen.quad_distance_meters = 3.f;
+    screen.quad_content_aspect = 16.f / 9.f;
+    std::array<OpenXRScreenImage, kOpenXREyeCount> images{};
+    images[0] = images[1] = {XR_NULL_HANDLE, 1600, 1600};
+    std::array<XrCompositionLayerQuad, kOpenXREyeCount> quads{};
+    const auto build = [&] { return OpenXRScreenQuadLayers(screen, images, XR_NULL_HANDLE, XR_NULL_HANDLE, quads); };
+    Check(build() == 1 && quads[0].eyeVisibility == XR_EYE_VISIBILITY_BOTH, "one picture for both eyes");
+    const XrCompositionLayerQuad flat = quads[0];
+    Check(flat.subImage.imageRect.extent.width == 1600 && flat.subImage.imageRect.extent.height == 900,
+          "only the picture, without its black bands");
+    screen.stereo_screen = true;
+    Check(build() == 2 && quads[0].eyeVisibility == XR_EYE_VISIBILITY_LEFT &&
+              quads[1].eyeVisibility == XR_EYE_VISIBILITY_RIGHT,
+          "a picture for each eye");
+    for (const auto& quad : quads) {
+        Check(quad.subImage.imageRect.extent.width == 1600 && quad.subImage.imageRect.extent.height == 1600,
+              "an eye's own picture fills its image");
+        Check(quad.size.width == flat.size.width && quad.size.height == flat.size.height &&
+                  quad.pose.position.z == flat.pose.position.z,
+              "the screen keeps its size and place");
+    }
+    Check(OpenXRRenderedEyes(screen) == 2, "both eyes are drawn");
+    screen.stereo_screen = false;
+    Check(OpenXRRenderedEyes(screen) == 1, "one image serves both eyes");
+}
 }
 
 int main() {
     using namespace PortVr;
+    TestScreenQuads();
     OpenXRPanelLayer panel{};
     panel.width_meters = 1.f;
     panel.height_meters = 0.7f;

@@ -117,11 +117,13 @@ uint32_t clamp_coord(float value, uint32_t limit) noexcept {
 // The mono present source, letterboxed into one eye target with the window's
 // own copy pipeline: what the virtual screen shows, and the fail-safe for an
 // immersive packet whose replay could not happen.
-void copy_mono_into_eye(wgpu::CommandEncoder& encoder, uint32_t eye) noexcept {
+// `fill`: over the whole target instead, for a virtual screen shown one picture per eye.
+void copy_mono_into_eye(wgpu::CommandEncoder& encoder, uint32_t eye, bool fill) noexcept {
   const auto& target = g_eyeTargets[eye];
   const auto& source = webgpu::present_source();
   const auto viewport =
-      webgpu::calculate_present_viewport(target.width, target.height, source.size.width, source.size.height);
+      fill ? webgpu::Viewport{0.0f, 0.0f, static_cast<float>(target.width), static_cast<float>(target.height), 0.0f, 1.0f}
+           : webgpu::calculate_present_viewport(target.width, target.height, source.size.width, source.size.height);
   const auto& resampled = webgpu::resample_present_source(encoder, viewport);
   const auto bindGroup = webgpu::create_copy_bind_group(resampled);
   const std::array attachments{
@@ -200,6 +202,7 @@ gfx::StereoFrameState begin_frame(uint64_t contentTag) noexcept {
   state.frameToken = packet.frameToken;
   state.contentTag = packet.contentTag;
   state.mode = packet.mode;
+  state.screen = packet.screen && packet.mode == AURORA_STEREO_FRAME_IMMERSIVE_REPLAY;
   const float headLockedDistance = g_headLockedDistance.load(std::memory_order_relaxed);
   const auto hudDistance = gfx::stereo_replay::head_locked_distance(headLockedDistance);
   state.headLockedScaleXY = g_headLockedSize.load(std::memory_order_relaxed) * hudDistance.depthScale;
@@ -321,10 +324,13 @@ gfx::StereoFrameState begin_frame(uint64_t contentTag) noexcept {
   state.multiview = multiview;
   // Foveated eye passes, through the density maps' views of the targets
   // (gfx/stereo_foveation.hpp).
-  const auto foveation = gfx::stereo_foveation::prepare(state.eyes, multiview);
-  state.foveated = foveation.foveated;
-  state.foveatedMultiviewColorView = foveation.multiviewColorView;
-  state.foveatedEyeColorViews = foveation.eyeColorViews;
+  // Not a picture of the virtual screen, whose edges are not the edges of the view.
+  if (!state.screen) {
+    const auto foveation = gfx::stereo_foveation::prepare(state.eyes, multiview);
+    state.foveated = foveation.foveated;
+    state.foveatedMultiviewColorView = foveation.multiviewColorView;
+    state.foveatedEyeColorViews = foveation.eyeColorViews;
+  }
   for (uint32_t eye = 0; eye < AURORA_STEREO_EYE_COUNT; ++eye) {
     const auto& target = gfx::stereo_eye_target(eye);
     const auto& output = target.output();
@@ -385,7 +391,7 @@ std::optional<PendingSink> encode(wgpu::CommandEncoder& encoder, const gfx::Ster
                  state.eyes[eye].width, state.eyes[eye].height);
         return std::nullopt;
       }
-      copy_mono_into_eye(encoder, eye);
+      copy_mono_into_eye(encoder, eye, state.screen);
     }
     pending.frame.mode = immersivePacket ? AURORA_STEREO_FRAME_IMMERSIVE_REPLAY : AURORA_STEREO_FRAME_VIRTUAL_SCREEN;
     for (uint32_t eye = 0; eye < eyeCount; ++eye) {

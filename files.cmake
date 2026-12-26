@@ -391,6 +391,9 @@ set(MP_GAME_SOURCES
     src/MetroidPrime/CPhysicsState.cpp
     src/MetroidPrime/CPirateEchoEmitter.cpp
     src/MetroidPrime/CPlayerHintManager.cpp
+    src/MetroidPrime/CPortTitleVrOptions.cpp
+    src/MetroidPrime/CPortVrOption.cpp
+    src/MetroidPrime/CPortVrScanTree.cpp
     src/MetroidPrime/CPortalArea.cpp
     src/MetroidPrime/CPortalAreaData.cpp
     src/MetroidPrime/CPreFrontEnd.cpp

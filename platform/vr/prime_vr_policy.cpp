@@ -16,6 +16,7 @@ constexpr int kModeDebounceFrames = 45;
 struct State {
     PrimeVRPolicyConfig config{};
     bool session_active = false;
+    bool stereo_screen = false;
     VRGameMode game_mode = VRGameMode::Unknown;
     VRGameMode pending_mode = VRGameMode::Unknown;
     int pending_frames = 0;
@@ -79,6 +80,8 @@ PrimeVRPolicySnapshot Snapshot(const State& state) noexcept {
     snapshot.game_mode = state.game_mode;
     snapshot.game_frame = state.game_frame;
     snapshot.session_active = state.session_active;
+    snapshot.stereo_screen =
+        state.stereo_screen && state.stable_presentation == VRPresentationMode::VirtualScreen;
     snapshot.safety_generation = state.safety_generation;
     snapshot.content_tag = ContentTagOf(state.safety_generation, state.stable_presentation);
     return snapshot;
@@ -143,6 +146,11 @@ void PrimeVRPolicyPublishGameMode(VRGameMode mode, uint64_t game_frame) noexcept
         state.pending_frames = 1;
     }
     Reselect(state);
+}
+
+void PrimeVRPolicySetStereoScreen(bool stereo) noexcept {
+    std::lock_guard lock(Mutex());
+    Stored().stereo_screen = stereo;
 }
 
 PrimeVRPolicySnapshot PrimeVRPolicyGetSnapshot() noexcept {

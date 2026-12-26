@@ -231,6 +231,23 @@ public:
 private:
     bool active_ = false;
 };
+// Part of the title screen drawn in depth in front of the virtual screen (its network of menus:
+// the dots, the lines and their names), constructed right after its camera is set: `pivot`, in the
+// world, keeps its place and size in the picture, near enough that what reaches `radius` behind it
+// still stands before the picture. The rest of the frame stays that picture
+// (OpenXRPresentation::stereo_screen). Nothing without a headset.
+class VrTitleModel3D {
+public:
+    VrTitleModel3D(const CVector3f& pivot, float radius) noexcept;
+    ~VrTitleModel3D() noexcept;
+    VrTitleModel3D(const VrTitleModel3D&) = delete;
+    VrTitleModel3D& operator=(const VrTitleModel3D&) = delete;
+
+private:
+    bool active_ = false;
+};
+// Game thread, once per frame: whether the title drew something that way in the last half second.
+bool VrTitleInDepth() noexcept;
 // The beam wheel's hover, for the HUD's beam menu (CHudVisorBeamMenu): the
 // C-stick direction the wheel sends for the slot the aim ray points at while
 // the weapon hand's B holds it open (vr_pad.cpp, BeamWheel::CStickDirection:

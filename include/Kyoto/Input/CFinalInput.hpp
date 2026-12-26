@@ -3,6 +3,10 @@
 
 #include <types.h>
 
+#ifdef TARGET_PC
+#include "port_menu_stick.h"
+#endif
+
 #ifdef __MWERKS__
 #pragma cpp_extensions on
 #endif
@@ -33,7 +37,11 @@ public:
   , btns1(other.btns1)
   , btns2(other.btns2)
   , btns3(other.btns3)
-  , btns4(other.btns4) {}
+  , btns4(other.btns4)
+#ifdef TARGET_PC
+  , mPortMenuWay(other.mPortMenuWay)
+#endif
+  {}
 
   void InitializeAnalog(float leftDiv, float rightDiv);
 
@@ -94,6 +102,13 @@ public:
 
   float AStart() const { return mB31_Start ? 1.f : 0.f; }
 
+#ifdef TARGET_PC
+  // Port: only menus ask for the left stick this way (port_menu_stick.h).
+  bool DLAUp() const { return mPortMenuWay == PortMenuStick::kWay_Up; }
+  bool DLADown() const { return mPortMenuWay == PortMenuStick::kWay_Down; }
+  bool DLALeft() const { return mPortMenuWay == PortMenuStick::kWay_Left; }
+  bool DLARight() const { return mPortMenuWay == PortMenuStick::kWay_Right; }
+#else
   bool DLAUp() const { return kInput_AnalogOnThreshhold < mAnaLeftY ? true : false; }
 
   bool DLADown() const { return -kInput_AnalogOnThreshhold > mAnaLeftY ? true : false; }
@@ -101,6 +116,7 @@ public:
   bool DLALeft() const { return -kInput_AnalogOnThreshhold > mAnaLeftX ? true : false; }
 
   bool DLARight() const { return kInput_AnalogOnThreshhold < mAnaLeftX ? true : false; }
+#endif
 
   bool DRAUp() const { return kInput_AnalogOnThreshhold < mAnaRightY ? true : false; }
 
@@ -142,13 +158,13 @@ public:
 
   bool DStart() const { return mB31_Start; }
 
-  bool PLAUp() const { return kInput_AnalogOnThreshhold < mAnaLeftY && mB25_enableAnaLeftYP ? true : false; }
+  bool PLAUp() const { return DLAUp() && mB25_enableAnaLeftYP ? true : false; }
 
-  bool PLADown() const { return -kInput_AnalogOnThreshhold > mAnaLeftY && mB25_enableAnaLeftYP ? true : false; }
+  bool PLADown() const { return DLADown() && mB25_enableAnaLeftYP ? true : false; }
 
-  bool PLALeft() const { return -kInput_AnalogOnThreshhold > mAnaLeftX && mB24_enableAnaLeftXP ? true : false; }
+  bool PLALeft() const { return DLALeft() && mB24_enableAnaLeftXP ? true : false; }
 
-  bool PLARight() const { return kInput_AnalogOnThreshhold < mAnaLeftX && mB24_enableAnaLeftXP ? true : false; }
+  bool PLARight() const { return DLARight() && mB24_enableAnaLeftXP ? true : false; }
 
   bool PRAUp() const { return kInput_AnalogOnThreshhold < mAnaRightY && mB27_enableAnaRightYP ? true : false; }
 
@@ -225,6 +241,7 @@ public:
   void PortPressLeftStickY(float value) {
     mAnaLeftY = value;
     mB25_enableAnaLeftYP = true;
+    mPortMenuWay = value < 0.f ? PortMenuStick::kWay_Down : PortMenuStick::kWay_Up;
   }
 #endif
 
@@ -289,6 +306,9 @@ private:
     };
     uchar btns4;
   };
+#ifdef TARGET_PC
+  PortMenuStick::Way mPortMenuWay = PortMenuStick::kWay_None;
+#endif
 };
 
 CHECK_SIZEOF(CFinalInput, 0x2c)

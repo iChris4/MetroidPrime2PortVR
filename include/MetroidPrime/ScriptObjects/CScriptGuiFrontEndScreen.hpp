@@ -77,6 +77,11 @@ public:
   CScriptGuiFrontEndScreen(TUniqueId uid, const rstl::string& name, const CEntityInfo& info,
                            CAssetId stringTable);
   ~CScriptGuiFrontEndScreen() override;
+#ifdef TARGET_PC
+  // Port: the options' pages of the title, in the order ResetOptionPage resets them in: the
+  // television's, Visors, Controls, Sound. Empty without a title.
+  static rstl::vector< TUniqueId > PortResetPages(const CStateManager& mgr);
+#endif
 
   void Think(float dt, CStateManager& mgr) override;
   void AcceptScriptMsg(CStateManager& mgr, const CScriptMsg& msg) override;

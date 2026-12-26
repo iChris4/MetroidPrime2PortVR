@@ -11,6 +11,9 @@ public:
 
 private:
   float mTimer;
+#ifdef TARGET_PC
+  int mPortSteps = 0; // moves since the direction was pushed
+#endif
 };
 CHECK_SIZEOF(CRepeatState, 0x4)
 

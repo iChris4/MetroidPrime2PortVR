@@ -139,12 +139,28 @@ void TestOtherModes() {
   PrimeVRPolicySetSessionActive(false);
   Check(For(VRGameMode::Message) == VRPresentationMode::Desktop, "session over: the desktop");
 }
+
+// Something in depth on the virtual screen (Echoes' title): a picture of the screen for each eye.
+void TestStereoScreen() {
+  Start(Config());
+  PrimeVRPolicySetStereoScreen(true);
+  PrimeVRPolicySnapshot s = Publish(VRGameMode::InGame);
+  Check(!s.stereo_screen, "in view: each eye has its picture anyway");
+  for (int i = 0; i < 200 && s.presentation != VRPresentationMode::VirtualScreen; ++i) {
+    s = Publish(VRGameMode::FrontEnd);
+  }
+  Check(s.presentation == VRPresentationMode::VirtualScreen && s.stereo_screen,
+        "the title: a picture for each eye once it is on the screen");
+  PrimeVRPolicySetStereoScreen(false);
+  Check(!Publish(VRGameMode::FrontEnd).stereo_screen, "nothing in depth: one picture for both");
+}
 } // namespace
 
 int main() {
   TestMessageInView();
   TestMessageOnScreen();
   TestOtherModes();
+  TestStereoScreen();
   std::puts("vr policy tests passed");
   return 0;
 }

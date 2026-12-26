@@ -1,3 +1,72 @@
+## The menu trees in 3D, VR Settings, a quicker menu stick, Quit Game (2026-12-26)
+
+Asked for by the player: lines between the options that are three-dimensional, to make finding one's
+way easier, the VR settings in the game's own Options, a menu that answers the stick at once, and a
+Quit Game that closes the game.
+
+**The pause menu's data network** always was a ball of nodes that the stick turns, with the nearest
+one selected. In the headset it was flat on the menu's screen, so only its turning said which one
+that was. Now it stands there in 3D, as the inventory's models do (`PortVr::VrPauseModel3D`), in its
+true proportions: the selected node is some 50 cm nearer than the farthest.
+
+- The lines are round rods, thicker the nearer they are (`include/MetroidPrime/PortTreeRod.hpp`).
+  The one to the node that A opens is the brightest. The game's own thin lines were tried in 3D, at
+  the player's wish, and shimmered in the headset.
+- The game dims the far side with fog, which reads the flat picture's depth. In 3D each node and rod
+  end takes it with its own color (`PortTreeLight`, `CPauseScreen.cpp`).
+- The settings' boxes and sliders stand at their node. Scans and the inventory's models are as
+  before.
+
+**The title's Main Menu** is the same kind of ball, over movies on the big flat screen. The screen
+stays where it is, but each eye now gets its own picture of it, and in those the ball, its lines and
+its names stand in depth before the screen, the farthest node on it. Everything else in the two
+pictures is the same, so it lies on the screen as before. The lines are the game's own thin ones,
+which the player preferred here.
+
+- `PortVr::VrTitleModel3D` marks what has depth: the network, and what stands at its nodes, the
+  names and the settings' boxes (`CScriptFrontEndDataNetwork::PortStandsAtNode`).
+- `PrimeVRPolicySetStereoScreen` asks for the two pictures, `BuildScreenEyes`
+  (`openxr_integration.cpp`) looks from each eye through the screen's edges, and all four graphics
+  backends hand them over as two quads, one per eye (`OpenXRScreenQuadLayers`).
+
+**VR Settings** is a new node under Options while the headset runs: Movement, Controls, Aiming,
+Visor and Display, 46 settings in all, everything a player changes by feel. Prime 1 has the same as
+VR Options. They are nodes of the game's own tree, so they turn and open as its menus and sliders
+do: A keeps a choice, B puts it back, a sentence at the bottom says what it does, and each group has
+its Restore Defaults.
+
+- `platform/include/vr/vr_options.h`: the list, whose steps, limits and text are the VR menu's
+  (`port_vr_options_tests`).
+- `CPortVrOption`: how a menu of the game's shows, sets and puts back one of them.
+- `CPortVrScanTree`: the nodes, added when the pause menu has read its tree.
+- Names behind the center fade, so the ones in front read clearly.
+
+**The title's Options** has the same VR Settings, beside the save slots. The title's menus are
+objects of its level, several for each node with its name, value and box, and the level has nearly
+as many as the game can hold. So these nodes have none (`CPortTitleVrOptions`): the title's network
+has them in its list, where it lays them out, turns and opens them as the others, and they are drawn
+with the font, the box, the arrows and the slider of the level's own options. What the setting does
+stands under the bar with the menu's title. Without a headset the title is as before.
+
+**No Display page**: brightness, position and stretch set the GameCube's video output, which nothing
+reads in the port. It is gone from the pause menu's Options and the title's, with or without a
+headset.
+
+**The stick**, as in Prime 1: tables and the title's menus needed nearly the full push, and a
+slanted one never moved them. Now less than half a push is enough, and a held direction repeats
+sooner (`platform/include/port_menu_stick.h`, `port_menu_stick_tests`).
+
+**Quit Game** closes the game after Yes, saving the settings. It went back to the title.
+
+Original Experience keeps the game's own stick and way back to the title.
+
+Checked in the stand-in headset, both eyes: the first level, Inventory, Options and its settings, VR
+Settings in the pause menu and in the title (keeping, putting back, sliders, Restore Defaults), the
+title's Main Menu and Options, and Quit Game (the game ends cleanly). On a Quest 3 on the desk: the
+title's two eyes. The logbook's scans were not opened: the test save has none. `ctest -L port`: all
+pass. The Main Menu in 3D, VR Settings in the pause menu and in the title, and the choice of lines
+in both: confirmed by the player in the headset (2026-12-26).
+
 ## The Quest controllers' buttons in the prompts (2026-12-25)
 
 Asked for by the player: button prompts that look like the Quest controllers' buttons. While the VR

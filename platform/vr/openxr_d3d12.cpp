@@ -322,8 +322,7 @@ public:
     // ones, or the retained ones for a packet queued behind the pending packet.
     OpenXRD3D12BeginStatus PrepareTargets(OpenXRD3D12Frame& frame, std::array<EyeSwapchain, kOpenXREyeCount>& pair,
                                           EyeSwapchain& panel_swapchain) {
-        const uint32_t target_count =
-            frame.presentation.mode == OpenXRD3D12FrameMode::VirtualScreen ? 1u : kOpenXREyeCount;
+        const uint32_t target_count = OpenXRRenderedEyes(frame.presentation);
         if (target_count == 1) {
             frame.render_width[1] = frame.render_width[0];
             frame.render_height[1] = frame.render_height[0];
@@ -768,31 +767,15 @@ public:
         diagnostics::OnLayer(fresh);
         const auto& frame = retained_frame_;
         if (frame.presentation.mode == OpenXRD3D12FrameMode::VirtualScreen) {
-            XrCompositionLayerQuad quad{XR_TYPE_COMPOSITION_LAYER_QUAD};
-            quad.layerFlags = 0;
-            quad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
-            quad.subImage.swapchain = retained_swapchains_[0].handle;
-            quad.subImage.imageRect = {{0, 0},
-                                       {static_cast<int32_t>(retained_swapchains_[0].width),
-                                        static_cast<int32_t>(retained_swapchains_[0].height)}};
-            quad.subImage.imageArrayIndex = 0;
-            if (frame.presentation.quad_anchored) {
-                // Placed in the application space, so the screen keeps its place
-                // in the room while the player looks around it.
-                quad.space = runtime_->AppSpace();
-                quad.pose = frame.presentation.quad_pose;
-            } else {
-                // No head pose to anchor against yet: keep it in front of the
-                // player so the menus are never left stranded behind them.
-                quad.space = runtime_->ViewSpace();
-                quad.pose.orientation = {0.0f, 0.0f, 0.0f, 1.0f};
-                quad.pose.position = {
-                    0.0f, 0.0f, -std::max(0.25f, frame.presentation.quad_distance_meters)};
-            }
-            quad.size.width = std::max(0.25f, frame.presentation.quad_width_meters);
-            quad.size.height = quad.size.width * static_cast<float>(retained_swapchains_[0].height) /
-                               static_cast<float>(retained_swapchains_[0].width);
-            return EndFrameWithPanel(frame, reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quad));
+            std::array<XrCompositionLayerQuad, kOpenXREyeCount> quads{};
+            const std::array<OpenXRScreenImage, kOpenXREyeCount> images{{
+                {retained_swapchains_[0].handle, retained_swapchains_[0].width, retained_swapchains_[0].height},
+                {retained_swapchains_[1].handle, retained_swapchains_[1].width, retained_swapchains_[1].height}}};
+            const uint32_t count = OpenXRScreenQuadLayers(frame.presentation, images, runtime_->AppSpace(),
+                                                          runtime_->ViewSpace(), quads);
+            return EndFrameWithPanel(frame, reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quads[0]),
+                                     count > 1 ? reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quads[1])
+                                               : nullptr);
         } else {
             std::array<XrCompositionLayerProjectionView, kOpenXREyeCount> views{};
             for (uint32_t eye = 0; eye < kOpenXREyeCount; ++eye) {
@@ -818,11 +801,15 @@ public:
 
     // Ends the compositor frame with the scene's layer and, while the retained
     // frame rendered it, the settings panel's layer over it.
-    bool EndFrameWithPanel(const OpenXRBackendFrame& frame, const XrCompositionLayerBaseHeader* scene) {
+    bool EndFrameWithPanel(const OpenXRBackendFrame& frame, const XrCompositionLayerBaseHeader* scene,
+                           const XrCompositionLayerBaseHeader* right_eye = nullptr) {
         const auto& panel = frame.presentation.panel;
         std::array<XrCompositionLayerQuad, kOpenXRPanelMaxLayers> panel_quads{};
-        const XrCompositionLayerBaseHeader* layers[1 + kOpenXRPanelMaxLayers] = {scene};
+        const XrCompositionLayerBaseHeader* layers[2 + kOpenXRPanelMaxLayers] = {scene};
         uint32_t count = 1;
+        if (right_eye != nullptr) {
+            layers[count++] = right_eye;
+        }
         if (retained_panel_valid_ && panel.requested && panel.placed) {
             const uint32_t quads =
                 OpenXRPanelQuadLayers(panel, runtime_->AppSpace(), retained_panel_swapchain_.handle, panel_quads);

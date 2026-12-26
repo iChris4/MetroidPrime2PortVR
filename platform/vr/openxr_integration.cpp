@@ -235,6 +235,28 @@ void ProjectionFromFov(const XrFovf& fov, float output[16]) noexcept {
     output[6] = (up + down) * inverse_height;
 }
 
+// An eye looking at the virtual screen: straight at it, whichever way the head is turned, its view
+// ending at the screen's edges, so that its picture of what stands in depth there belongs on the
+// screen itself. The game's camera (the centre space) is `distance` ahead of the screen's middle.
+void EyeThroughScreen(const std::array<float, 3>& eye, const OpenXRPointerScreen& screen, float distance,
+                      float units_per_meter, AuroraStereoEye& output) noexcept {
+    const auto& o = screen.pose.orientation;
+    const std::array<float, 3> from_screen{eye[0] - screen.pose.position.x, eye[1] - screen.pose.position.y,
+                                           eye[2] - screen.pose.position.z};
+    std::array<float, 3> at = Rotate(Conjugate(Normalize({o.x, o.y, o.z, o.w})), from_screen);
+    at[2] = std::max(at[2], 0.1f); // in front of it, however close the head comes
+    std::fill(output.projection, output.projection + 16, 0.0f);
+    output.projection[0] = at[2] / screen.half_width_meters;
+    output.projection[2] = -at[0] / screen.half_width_meters;
+    output.projection[5] = at[2] / screen.half_height_meters;
+    output.projection[6] = -at[1] / screen.half_height_meters;
+    std::fill(output.viewFromCenter, output.viewFromCenter + 12, 0.0f);
+    output.viewFromCenter[0] = output.viewFromCenter[5] = output.viewFromCenter[10] = 1.0f;
+    output.viewFromCenter[3] = -at[0] * units_per_meter;
+    output.viewFromCenter[7] = -at[1] * units_per_meter;
+    output.viewFromCenter[11] = (distance - at[2]) * units_per_meter;
+}
+
 // The base is a position and nothing else. OpenXR keeps its reference spaces
 // gravity-aligned, so handing the headset's rotation to the game camera as-is
 // leaves the game's horizon level and its forward fixed to the reference space.
@@ -1081,6 +1103,7 @@ private:
             // The flag travels with the packet, so the eyes Aurora masks and the layer the
             // backend blends always belong to the same frame.
             presentation.immersive_window = false;
+            presentation.stereo_screen = policy.stereo_screen;
             // The room around the menu screen and every other virtual screen, a Flat Screen
             // race included, and around the immersive window; a fully immersive race is
             // virtual all round, and the cameras are paused for it.
@@ -1739,7 +1762,6 @@ private:
         destination.displayTimeNanos = DisplayTimeNanos(source.xr_frame.predicted_display_time);
         destination.mode = immersive ? AURORA_STEREO_FRAME_IMMERSIVE_REPLAY
                                       : AURORA_STEREO_FRAME_VIRTUAL_SCREEN;
-        destination.window = false;
         for (uint32_t eye = 0; eye < kOpenXREyeCount; ++eye) {
             destination.eyes[eye].width = source.render_width[eye];
             destination.eyes[eye].height = source.render_height[eye];
@@ -1747,6 +1769,9 @@ private:
         }
         if (!immersive) {
             last_immersive_ = false;
+            if (source.presentation.stereo_screen) {
+                BuildScreenEyes(source, policy);
+            }
             return;
         }
 
@@ -1779,6 +1804,36 @@ private:
             ViewFromBase(source.xr_frame.views[eye].pose, base_position_,
                          position_valid && base_position_valid_, units_per_meter,
                          lean_back_radians, destination.eyes[eye].viewFromCenter);
+        }
+    }
+
+    // The virtual screen's picture for each eye. Until the screen has its place, or the eyes theirs,
+    // both see it from where the game's camera stands: the flat picture.
+    void BuildScreenEyes(const OpenXRBackendFrame& source, const PrimeVRPolicySnapshot& policy) noexcept {
+        auto& destination = published_frame_.frame;
+        destination.mode = AURORA_STEREO_FRAME_IMMERSIVE_REPLAY;
+        destination.screen = true;
+        const float distance = std::max(0.25f, source.presentation.quad_distance_meters);
+        constexpr XrViewStateFlags kPoseUsable =
+            XR_VIEW_STATE_ORIENTATION_VALID_BIT | XR_VIEW_STATE_POSITION_VALID_BIT;
+        const bool tracked = source.xr_frame.views_valid &&
+                             (source.xr_frame.view_state_flags & kPoseUsable) == kPoseUsable;
+        OpenXRPointerScreen screen = PointerScreen(source, policy, false);
+        const bool placed = screen.valid && tracked;
+        if (!placed) {
+            screen = {};
+            screen.pose.orientation = {0.0f, 0.0f, 0.0f, 1.0f};
+            screen.pose.position = {0.0f, 0.0f, -distance};
+            screen.half_width_meters = 0.5f * std::max(0.25f, source.presentation.quad_width_meters);
+            screen.half_height_meters = screen.half_width_meters;
+            if (source.presentation.quad_content_aspect > 0.0f) {
+                screen.half_height_meters /= source.presentation.quad_content_aspect;
+            }
+        }
+        for (uint32_t eye = 0; eye < kOpenXREyeCount; ++eye) {
+            const auto& p = source.xr_frame.views[eye].pose.position;
+            const std::array<float, 3> at = placed ? std::array<float, 3>{p.x, p.y, p.z} : std::array<float, 3>{};
+            EyeThroughScreen(at, screen, distance, policy.EffectiveUnitsPerMeter(), destination.eyes[eye]);
         }
     }
 

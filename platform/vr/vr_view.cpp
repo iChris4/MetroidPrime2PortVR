@@ -785,6 +785,52 @@ VrPauseModel3D::~VrPauseModel3D() noexcept {
     AuroraSetStereoDrawRoute(s_pauseScreenRoute);
 }
 
+namespace {
+int s_titleInDepthFrames = 0; // game thread
+} // namespace
+
+VrTitleModel3D::VrTitleModel3D(const CVector3f& pivot, float radius) noexcept {
+    if (!OpenXRIsRunning()) {
+        return;
+    }
+    // As VrPauseModel3D: the camera's vertical focal term and how far ahead of it the pivot lies.
+    const CGraphics::CProjectionState& projection = CGraphics::GetProjectionState();
+    const float height = std::fabs(projection.GetTop() - projection.GetBottom());
+    const float depth = (CGraphics::GetViewMatrix().GetQuickInverse() * pivot).GetY();
+    float halfWidth = 0.f;
+    float halfHeight = 0.f;
+    float distance = 0.f;
+    VrScreenPlane(halfWidth, halfHeight, distance);
+    if (!projection.IsPerspective() || height <= 0.f || depth <= projection.GetNear() ||
+        halfHeight <= 0.f || distance <= 0.f) {
+        return;
+    }
+    // Its size on the screen itself, then nearer by its own radius at the same angular size.
+    const float onScreen = halfHeight * (2.f * projection.GetNear() / height) / depth;
+    const float ahead = distance / (1.f + std::max(radius, 0.f) * onScreen / distance);
+    const float scale = onScreen * ahead / distance;
+    AuroraSetStereoDrawRoute(AURORA_STEREO_ROUTE_ANCHORED_3D);
+    AuroraSetStereoPlacement3D(scale, 0.f, 0.f, scale * depth - ahead);
+    s_titleInDepthFrames = 30;
+    active_ = true;
+}
+
+VrTitleModel3D::~VrTitleModel3D() noexcept {
+    if (!active_) {
+        return;
+    }
+    AuroraSetStereoPlacement3D(1.f, 0.f, 0.f, 0.f);
+    AuroraSetStereoDrawRoute(AURORA_STEREO_ROUTE_WORLD);
+}
+
+bool VrTitleInDepth() noexcept {
+    if (s_titleInDepthFrames == 0) {
+        return false;
+    }
+    --s_titleInDepthFrames;
+    return true;
+}
+
 void VrMapHologram(float& distance, float& halfHeight, float& clearance, float& nearPlane) noexcept {
     const float unitsPerMeter = GetVrSettings().world_scale;
     distance = kMapHologramDistanceMeters * unitsPerMeter;

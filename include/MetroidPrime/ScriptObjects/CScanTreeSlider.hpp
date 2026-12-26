@@ -26,14 +26,14 @@ public:
   ~CScanTreeSlider();
   ENodeType GetNodeType() const;
 
-  float GetNormalizedDefaultValue() const;
-  float GetNormalizedValue() const;
-  void SetNormalizedValue(float value);
-  float GetSavedNormalizedValue() const;
-  void RestoreSavedValue();
-  void SaveValue();
-  void ApplyNormalizedValue();
-  void RefreshNormalizedValue();
+  SCAN_TREE_VIRTUAL float GetNormalizedDefaultValue() const;
+  SCAN_TREE_VIRTUAL float GetNormalizedValue() const;
+  SCAN_TREE_VIRTUAL void SetNormalizedValue(float value);
+  SCAN_TREE_VIRTUAL float GetSavedNormalizedValue() const;
+  SCAN_TREE_VIRTUAL void RestoreSavedValue();
+  SCAN_TREE_VIRTUAL void SaveValue();
+  SCAN_TREE_VIRTUAL void ApplyNormalizedValue();
+  SCAN_TREE_VIRTUAL void RefreshNormalizedValue();
   void SetOptionValue(int value);
   int GetDefaultOptionValue() const;
   int GetOptionValue() const;

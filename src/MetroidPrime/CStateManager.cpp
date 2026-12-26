@@ -156,9 +156,11 @@
 #include "rstl/vector.hpp"
 
 #ifdef TARGET_PC
+#include "MetroidPrime/ScriptObjects/CScriptFrontEndDataNetwork.hpp"
 #include "vr/vr_host.h" // PortVr (PrimedGun Echoes): the live game for the VR layer
 #include "vr/vr_pad.h"
 #include "vr/vr_view.h"
+#include <optional>
 #include "port_harness.h"
 #include "port_motion_watch.h"
 #include "port_entry.h"
@@ -1116,6 +1118,28 @@ void CStateManager::GetWorldGeometryMasks(uint& mask, uint& targetMask,
   targetMask = 0;
 }
 
+#ifdef TARGET_PC
+namespace {
+// Port: one actor's draws, through its presented view (CPortActorRenderScope). PrimedGun Echoes:
+// what stands at a node of the title's network is drawn in depth with it in the headset.
+class CPortActorDraw {
+public:
+  explicit CPortActorDraw(const CActor& actor) {
+    CVector3f center = CVector3f::Zero();
+    float radius = 0.f;
+    if (CScriptFrontEndDataNetwork::PortStandsAtNode(actor.GetUniqueId(), center, radius)) {
+      mTitleDepth.emplace(center, radius);
+    }
+    mPresented.emplace(actor);
+  }
+
+private:
+  std::optional< PortVr::VrTitleModel3D > mTitleDepth;
+  std::optional< CPortActorRenderScope > mPresented;
+};
+} // namespace
+#endif
+
 void CStateManager::RenderActorQueue(rstl::reserved_vector< TUniqueId, 20 >& queue,
                                      const rstl::string& profileName) {
   if (!queue.empty()) {
@@ -1124,7 +1148,7 @@ void CStateManager::RenderActorQueue(rstl::reserved_vector< TUniqueId, 20 >& que
          it != queue.end(); ++it) {
 #ifdef TARGET_PC
       const CActor* queued = static_cast< const CActor* >(GetObjectById(*it));
-      CPortActorRenderScope presented(*queued);
+      CPortActorDraw presented(*queued);
       queued->Render(*this);
 #else
       static_cast< const CActor* >(GetObjectById(*it))->Render(*this);
@@ -1213,7 +1237,7 @@ void CStateManager::RenderAreaActors(bool& deferPlayerRender, CEchoEmitter*& emi
     } else {
 #ifdef TARGET_PC
       {
-        CPortActorRenderScope presented(*actor);
+        CPortActorDraw presented(*actor);
         actor->AddToRenderer(*this);
       }
 #else
@@ -2702,7 +2726,7 @@ void CStateManager::RecursiveDrawTree(TUniqueId uid) const {
     }
     if (mObjectDrawToken == actor->GetAddedToken()) {
 #ifdef TARGET_PC
-      CPortActorRenderScope presented(*actor);
+      CPortActorDraw presented(*actor);
 #endif
       actor->Render(*this);
     }
@@ -2724,7 +2748,7 @@ void CStateManager::RendererDrawCallback(const void* drawable, const void* conte
     }
 #ifdef TARGET_PC
     {
-      CPortActorRenderScope presented(actor);
+      CPortActorDraw presented(actor);
       actor.Render(mgr);
     }
 #else

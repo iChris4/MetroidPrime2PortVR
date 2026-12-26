@@ -50,14 +50,21 @@
 #include "dolphin/os/OSCache.h"
 
 #ifdef TARGET_PC
+#include "MetroidPrime/CPortVrScanTree.hpp"
+#include "MetroidPrime/PortTreeRod.hpp"
+#include "port_overlay.h"
 #include "port_pointer.h"
 #include "port_pointer_menu.h"
+#include "vr/vr_host.h"
 #include "vr/vr_view.h"
 #endif
 #include "rstl/StringExtras.hpp"
 #include "rstl/algorithm.hpp"
 #include "rstl/math.hpp"
 #include <limits.h>
+#ifdef TARGET_PC
+#include <optional>
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -182,6 +189,12 @@ CPauseScreen::CPauseScreen()
       fontTag->id, viewport.mWidth, viewport.mHeight,
       CGuiTextProperties(false, kJustification_Center, kVerticalJustification_Top), CColor::White(),
       CColor::Black(), CColor::White(), gpSimplePool);
+#ifdef TARGET_PC
+  mPortHelpText = rs_new CGuiTextSupport(
+      fontTag->id, 500, 90,
+      CGuiTextProperties(true, kJustification_Center, kVerticalJustification_Bottom),
+      CColor::White(), CColor::Black(), CColor::White(), gpSimplePool);
+#endif
 
   for (int i = 0; i < 9; ++i) {
     mLeftStickIcons.push_back(
@@ -196,7 +209,14 @@ CPauseScreen::CPauseScreen()
   CSfxManager::SfxStart(SFXlog_x_on_00_oneshot, 0x7f, 0x3f);
 }
 
+#ifdef TARGET_PC
+CPauseScreen::~CPauseScreen() {
+  // The headset's settings may have changed here. Android can kill the app without an exit.
+  PortVrHost::SaveSettingsNow();
+}
+#else
 CPauseScreen::~CPauseScreen() {}
+#endif
 
 void CPauseScreen::InitializeFrameGlue() {
   mFrame = mFrameLoader->CreateFrame();
@@ -672,6 +692,18 @@ void CPauseScreen::Update(float dt, const CStateManager& mgr, CArchitectureQueue
       mQuitScreen = rstl::auto_ptr< CQuitGameScreen >(nullptr);
       break;
     case kQA_Yes:
+#ifdef TARGET_PC
+      // PrimedGun Echoes: Quit Game closes the game, as its name says, saving the settings on the
+      // way. The GameCube has nowhere to close to and goes back to the title: so does the Original
+      // experience.
+      if (!PortOverlay::OriginalExperience()) {
+        if (!mPortQuitting) {
+          mPortQuitting = true;
+          PortOverlay::RequestQuit();
+        }
+        break;
+      }
+#endif
       queue.Push(MakeMsg::CreateQuitGameplay(kAMT_Game));
       break;
     default:
@@ -1119,6 +1151,13 @@ void CPauseScreen::SelectNode(int nodeId) {
   if (nodeId != -1) {
     bool select = true;
     rstl::rc_ptr< CScanTreeNode > node = mScanTree.GetNode(nodeId);
+#ifdef TARGET_PC
+    if (CPortVrOptionNode* vr = node->PortVrOption()) {
+      if (vr->Press()) {
+        return;
+      }
+    }
+#endif
     if (node->GetNodeType() == CScanTreeNode::kNT_Scan ||
         node->GetNodeType() == CScanTreeNode::kNT_Inventory) {
       LoadScan(nodeId);
@@ -1182,6 +1221,11 @@ void CPauseScreen::AdvancePage() {
 void CPauseScreen::FinishOptionEdit(bool accept) {
   int selectedId = mScanTree.GetSelectedNode();
   rstl::rc_ptr< CScanTreeNode > node = mScanTree.GetNode(selectedId);
+#ifdef TARGET_PC
+  if (CPortVrOptionNode* vr = node->PortVrOption()) {
+    vr->Finish(accept);
+  }
+#endif
   if (node->GetNodeType() == CScanTreeNode::kNT_Slider) {
     rstl::rc_ptr< CScanTreeSlider > slider(node);
     if (accept) {
@@ -1283,6 +1327,11 @@ void CPauseScreen::ProcessButtonInput(const CFinalInput& input) {
       CSfxManager::SfxStart(SFXlog_x_off_00_oneshot, 0x7f, 0x3f);
     }
   } else if (input.PStart()) {
+#ifdef TARGET_PC
+    if (CPortVrOptionNode* vr = mScanTree.GetNode(mScanTree.GetSelectedNode())->PortVrOption()) {
+      vr->Finish(true); // leaving the menu keeps what is set, as with the game's options
+    }
+#endif
     mTransitionState = kTS_FadeOut;
     CSfxManager::SfxStart(SFXlog_x_off_00_oneshot, 0x7f, 0x3f);
   } else if (input.PY()) {
@@ -1444,6 +1493,20 @@ void CPauseScreen::ProcessRotationInput(const CFinalInput& input) {
       CSfxManager::SfxStart(SFXui_x_leftright_00_oneshot, 0x5f, 0x3f);
     }
   } else if (node->GetNodeType() == CScanTreeNode::kNT_Slider) {
+#ifdef TARGET_PC
+    if (CPortVrOptionNode* vr = node->PortVrOption()) {
+      const int right = input.DLARight() || input.DDPRight() ? 1 : 0;
+      const int left = input.DLALeft() || input.DDPLeft() ? 1 : 0;
+      if (!vr->Step(input.DeltaTime(), right - left)) {
+        CSfxManager::SfxStop(mRotateSfx);
+        mRotateSfx = CSfxHandle();
+      } else if (mRotateSfx == CSfxHandle()) {
+        mRotateSfx = CSfxManager::SfxStart(SFXlog_x_slider_lp_00_looped, 0x7f, 0x3f,
+                                           CSfxManager::kAllAreas, false, true);
+      }
+      return;
+    }
+#endif
     rstl::rc_ptr< CScanTreeSlider > slider(node);
     const float current = slider->GetNormalizedValue();
     float delta =
@@ -1624,6 +1687,42 @@ void CPauseScreen::SetFog(bool enabled) const {
   }
 }
 
+#ifdef TARGET_PC
+// PortVr: in the headset's view the tree stands in 3D on the pause menu's screen, as the models do
+// (PortVr::VrPauseModel3D). It always was a ball of nodes to turn: the one that is selected is the
+// nearest. On a screen only the turning says so. The connections become rods (PortTreeRod.hpp). The
+// fog that dims the far side reads the flat picture's depth, so here every node and rod end takes it
+// with its own color.
+namespace {
+bool sPortTree3D = false;
+CVector3f sPortTreeCamera = CVector3f::Zero();
+CVector3f sPortTreeAhead = CVector3f::Zero();
+
+float PortTreeLight(const CVector3f& position) {
+  if (!sPortTree3D) {
+    return 1.f;
+  }
+  const float nearest = gpTweakGui->GetLogBookFogNear();
+  const float farthest = gpTweakGui->GetLogBookFogFar();
+  if (farthest <= nearest) {
+    return 1.f;
+  }
+  const float depth = CVector3f::Dot(position - sPortTreeCamera, sPortTreeAhead);
+  return CMath::Clamp(0.f, (farthest - depth) / (farthest - nearest), 1.f);
+}
+
+// A page of VR Settings has up to a dozen names round its centre: those behind it leave the ones in
+// front readable, and come up as the tree turns.
+float PortNameLight(const CVector3f& position) {
+  const float radius = position.Magnitude();
+  if (!sPortTree3D || radius <= 0.f) {
+    return 1.f;
+  }
+  return CMath::Clamp(0.f, 0.6f - 1.5f * CVector3f::Dot(position, sPortTreeAhead) / radius, 1.f);
+}
+} // namespace
+#endif
+
 void CPauseScreen::Draw() const {
 #ifdef TARGET_PC
   PortResetHits();
@@ -1656,6 +1755,30 @@ void CPauseScreen::Draw() const {
     CGraphics::SetCullMode(kCM_None);
     CGraphics::SetLineWidth(2.f, kTO_One);
     SetFog(true);
+#ifdef TARGET_PC
+    std::optional< PortVr::VrPauseModel3D > tree3D;
+    const auto inTree = [&](bool drawing) {
+      if (drawing == tree3D.has_value()) {
+        return;
+      }
+      if (drawing) {
+        const CTransform4f viewPoint = CGraphics::GetViewMatrix();
+        tree3D.emplace();
+        sPortTree3D = tree3D->Active();
+        sPortTreeCamera = viewPoint.GetTranslation();
+        sPortTreeAhead = viewPoint.GetColumn(kDY);
+        CGraphics::SetCullMode(kCM_None);
+        SetFog(!sPortTree3D);
+      } else {
+        tree3D.reset();
+        sPortTree3D = false;
+        SetFog(true);
+      }
+    };
+#define PORT_IN_TREE(drawing) inTree(drawing)
+#else
+#define PORT_IN_TREE(drawing)
+#endif
 
     const float transition = mScanTree.GetTransition();
     int selectedId = mScanTree.GetSelectedNode();
@@ -1673,10 +1796,12 @@ void CPauseScreen::Draw() const {
       const float previousAlpha = mAlpha * (option || previousOption ? 1.f : transition);
       switch (previous->GetNodeType()) {
       case CScanTreeNode::kNT_Category:
+        PORT_IN_TREE(true);
         DrawScanTree(view, origin, previousId, !option, nodes);
         break;
       case CScanTreeNode::kNT_Scan:
       case CScanTreeNode::kNT_Inventory:
+        PORT_IN_TREE(false);
         DrawModels(previousId, previousAlpha);
         break;
       }
@@ -1686,23 +1811,35 @@ void CPauseScreen::Draw() const {
     }
     switch (node->GetNodeType()) {
     case CScanTreeNode::kNT_Category:
+      PORT_IN_TREE(true);
       DrawScanTree(view, origin, selectedId, false, nodes);
       break;
+    }
+    if (!nodes.empty()) {
+      PORT_IN_TREE(true);
     }
     DrawNodes(view, nodes);
     const float alpha = (1.f - transition) * mAlpha;
     switch (node->GetNodeType()) {
     case CScanTreeNode::kNT_Scan:
     case CScanTreeNode::kNT_Inventory:
+      PORT_IN_TREE(false);
       DrawModels(selectedId, alpha);
       break;
     case CScanTreeNode::kNT_Slider:
+      PORT_IN_TREE(true);
       DrawSliderNode(view, origin, selectedId, alpha);
       break;
     case CScanTreeNode::kNT_Menu:
+      PORT_IN_TREE(true);
       DrawMenuNode(view, origin, selectedId, alpha);
       break;
     }
+    PORT_IN_TREE(false);
+#undef PORT_IN_TREE
+#ifdef TARGET_PC
+    PortDrawHelp(view);
+#endif
     CGraphics::SetCullMode(kCM_Front);
     CGraphics::SetDepthWriteMode(true, kE_LEqual, true);
     SetFog(false);
@@ -1749,6 +1886,17 @@ void CPauseScreen::DrawScanTree(const CTransform4f& view, const CVector3f& origi
       const CColor brightness(alpha, alpha, alpha, 1.f);
       const CVector3f childPosition = child->GetDisplayPosition() - origin;
       nodes.push_back_unsafe(SNodeDraw(child, childPosition, style, alpha));
+#ifdef TARGET_PC
+      if (sPortTree3D) {
+        // The rod to the node A opens stands out from the others.
+        const float weight = selected ? 1.f : 0.55f;
+        DrawConnection(view, position, childPosition,
+                       CColor::Modulate(gpTweakGui->GetLogBookNodeColor(),
+                                        CColor(alpha * weight, alpha * weight, alpha * weight, 1.f)),
+                       1.f);
+        continue;
+      }
+#endif
       DrawConnection(view, position, childPosition,
                      CColor::Modulate(gpTweakGui->GetLogBookNodeColor(), brightness), 1.f);
     }
@@ -1800,7 +1948,11 @@ void CPauseScreen::DrawNodes(const CTransform4f& view, rstl::vector< SNodeDraw >
       }
     }
 #endif
+#ifdef TARGET_PC
+    const float alpha = CMath::Clamp(0.f, draw.mAlpha, 1.f) * PortTreeLight(draw.mPosition);
+#else
     const float alpha = CMath::Clamp(0.f, draw.mAlpha, 1.f);
+#endif
     const CColor brightness(alpha, alpha, alpha, 1.f);
     const CColor faded = brightness.WithAlphaOf(alpha);
     const bool viewed = draw.mNode->IsViewed();
@@ -1828,6 +1980,18 @@ void CPauseScreen::DrawNodes(const CTransform4f& view, rstl::vector< SNodeDraw >
       DrawNodeIcon(view, draw.mPosition,
                    CColor::Modulate(gpTweakGui->GetLogBookNodeColor(), brightness),
                    gpTweakGui->GetLogBookNodeScale(), true);
+#ifdef TARGET_PC
+      if (rstl::rc_ptr< CScanTreeNode >(draw.mNode)->PortVrOption() != nullptr) {
+        const float light = alpha * PortNameLight(draw.mPosition);
+        if (light > 0.f) {
+          DrawNodeLabel(view, draw.mPosition, draw.mNode,
+                        CColor::Modulate(textColor, CColor(light, light, light, 1.f)),
+                        gpTweakGui->GetLogBookSelectedNodeScale(),
+                        gpTweakGui->GetLogBookTextScale());
+        }
+        break;
+      }
+#endif
       DrawNodeLabel(view, draw.mPosition, draw.mNode, CColor::Modulate(textColor, brightness),
                     gpTweakGui->GetLogBookSelectedNodeScale(), gpTweakGui->GetLogBookTextScale());
       break;
@@ -1872,6 +2036,25 @@ void CPauseScreen::DrawConnection(const CTransform4f& view, const CVector3f& fro
                                   const CVector3f& to, const CColor& color, float progress) const {
   CGraphics::SetTevOp(kTS_Stage0, CGraphics::kEnvPassthru);
   const CVector3f delta = to - from;
+#ifdef TARGET_PC
+  if (sPortTree3D) {
+    // In the headset it may come straight at the eye: what is left clear is around the nodes, not
+    // around their pictures.
+    if (delta.MagSquared() > 0.34f * 0.34f) {
+      const CVector3f trim = 0.17f * delta.AsNormalized();
+      gpRender->SetDepthReadWrite(false, false);
+      CGraphics::SetTevOp(kTS_Stage1, CGraphics::kEnvPassthru);
+      const CVector3f start = from + trim;
+      const CVector3f end = CVector3f::Lerp(start, to - trim, progress);
+      const auto lit = [&color](float light) {
+        return CColor::Modulate(color, CColor(light, light, light, 1.f)).WithAlphaOf(1.f);
+      };
+      PortDrawTreeRod(start, end, lit(PortTreeLight(start)), lit(PortTreeLight(end)), 0.04f,
+                      0.1f, sPortTreeCamera);
+    }
+    return;
+  }
+#endif
   if (delta.CanBeNormalized()) {
     const float length = delta.Magnitude();
     const float invLength = 1.f / length;
@@ -1970,6 +2153,17 @@ void CPauseScreen::DrawSliderNode(const CTransform4f& view, const CVector3f& ori
     static const float widthScale = gpTweakGui->GetLogBookSliderTextWidthScale();
     static const float heightScale = gpTweakGui->GetLogBookSliderTextHeightScale();
     const rstl::pair< CVector2i, CVector2i >& bounds = mNodeText->GetBounds();
+#ifdef TARGET_PC
+    if (CPortVrOptionNode* vr = node->PortVrOption()) {
+      const rstl::wstring text = vr->ValueText();
+      DrawSlider(view, position, scale, widthScale * (bounds.second.GetX() - bounds.first.GetX()),
+                 value, defaultValue,
+                 textScale * textOffset -
+                     heightScale * (bounds.second.GetY() - bounds.first.GetY()),
+                 alpha, &text);
+      return;
+    }
+#endif
     DrawSlider(view, position, scale, widthScale * (bounds.second.GetX() - bounds.first.GetX()),
                value, defaultValue,
                textScale * textOffset - heightScale * (bounds.second.GetY() - bounds.first.GetY()),
@@ -1977,9 +2171,15 @@ void CPauseScreen::DrawSliderNode(const CTransform4f& view, const CVector3f& ori
   }
 }
 
+#ifdef TARGET_PC
+void CPauseScreen::DrawSlider(const CTransform4f& view, const CVector3f& position, float scale,
+                              float width, float value, float defaultValue, float textOffset,
+                              float alpha, const rstl::wstring* portText) const {
+#else
 void CPauseScreen::DrawSlider(const CTransform4f& view, const CVector3f& position, float scale,
                               float width, float value, float defaultValue, float textOffset,
                               float alpha) const {
+#endif
   const float sliderScale = gpTweakGui->GetLogBookSliderScale();
   const float centerWidth = width - 4.094f;
   const float halfWidth = centerWidth / 2.f;
@@ -2033,6 +2233,11 @@ void CPauseScreen::DrawSlider(const CTransform4f& view, const CVector3f& positio
   char text[16];
   sprintf(text, "%02d", int(100.f * value));
   mNodeText->SetText(rstl::string(text), false);
+#ifdef TARGET_PC
+  if (portText != nullptr) {
+    mNodeText->SetText(*portText, false); // the port's say what they are set to, in their own units
+  }
+#endif
   const float heightScale = gpTweakGui->GetLogBookSliderTextHeightScale();
   const CVector3f offset(-mNodeText->GetTextBoundingWidth() * 0.5f, 0.f,
                          -5.f + textOffset / heightScale);
@@ -2106,6 +2311,50 @@ void CPauseScreen::DrawMenuNode(const CTransform4f& view, const CVector3f& origi
     }
   }
 }
+
+#ifdef TARGET_PC
+// What the headset's option does (CPortVrScanTree.hpp), in a line under the tree: the one that A
+// opens, or the one that is open.
+void CPauseScreen::PortDrawHelp(const CTransform4f& view) const {
+  rstl::rc_ptr< CScanTreeNode > node = mScanTree.GetNode(mScanTree.GetSelectedNode());
+  float alpha = mAlpha;
+  if (node->GetNodeType() == CScanTreeNode::kNT_Category) {
+    // Closing an option leads back to it: its line stays. Another group's comes with the group.
+    const int previousId = mScanTree.GetPreviousNode();
+    if (previousId == -1 || mScanTree.GetNode(previousId)->PortVrOption() == nullptr) {
+      alpha *= 1.f - mScanTree.GetTransition();
+    }
+    const int childId = rstl::rc_ptr< CScanTreeCategory >(node)->GetSelectedChild();
+    if (childId == -1) {
+      return;
+    }
+    node = mScanTree.GetNode(childId);
+  }
+  const CPortVrOptionNode* vr = node->PortVrOption();
+  if (vr == nullptr || close_enough(alpha, 0.f)) {
+    return;
+  }
+  std::string help = vr->Help();
+  const size_t at = help.find("{A}");
+  if (at != std::string::npos) {
+    help.replace(at, 3,
+                 CBasics::Stringize("&image=SI,0.6,1.0,%8.8X;", gpTweakPlayerRes->mAButton[0]));
+  }
+  SetFog(false);
+  gpRender->SetDepthReadWrite(false, false);
+  gpRender->SetBlendMode_AdditiveAlpha();
+  mPortHelpText->SetText(CStringExtras::ConvertToUNICODE(rstl::string(help.c_str())), false);
+  mPortHelpText->SetGeometryColor(
+      CColor::Modulate(gpTweakGui->GetLogBookMainWindowTextColor(), CColor(alpha, alpha, alpha, 1.f)));
+  const float scale = 0.02f * 0.7f * gpTweakGui->GetLogBookTextScale();
+  // Its last line stands just above the bar of buttons, however many there are.
+  const CVector3f offset(-0.5f * float(mPortHelpText->GetTextBoundingWidth()), 0.f,
+                         float(mPortHelpText->GetTextBoundingHeight()));
+  CGraphics::SetModelMatrix(view.GetRotation() * CTransform4f::Translate(0.f, 0.f, -2.53f) *
+                            CTransform4f::Scale(scale) * CTransform4f::Translate(offset));
+  mPortHelpText->Render();
+}
+#endif
 
 bool CPauseScreen::IsDone() const { return mDone; }
 
