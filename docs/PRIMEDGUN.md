@@ -67,6 +67,9 @@ title's two eyes. The logbook's scans were not opened: the test save has none. `
 pass. The Main Menu in 3D, VR Settings in the pause menu and in the title, and the choice of lines
 in both: confirmed by the player in the headset (2026-12-26).
 
+The shader list has the new menus' draws, the title's two eyes among them, and the rest of the
+player's sessions since the last one, from the Quest and the PC captures: 19964 to 20092 rows.
+
 ## The Quest controllers' buttons in the prompts (2026-12-25)
 
 Asked for by the player: button prompts that look like the Quest controllers' buttons. While the VR
