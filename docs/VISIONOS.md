@@ -77,7 +77,8 @@ The script runs three stages, each kept when up to date:
    copied into the app's folder by Finder's file sharing also appears in the list.
 3. Pick the image; the launcher shows whether it is a disc the game plays.
 4. Press **Play**. The launcher window steps aside and the game opens in an immersive space.
-5. Click the right stick to set your height. Click the left stick to open or close the VR menu.
+5. Hold the right stick down for a second to set your height; a click opens the map or the quick
+   panel. Click the left stick to open or close the VR menu.
 6. Press the Digital Crown to leave. The launcher comes back; the game runs once per start of
    the app.
 
@@ -101,7 +102,7 @@ The script runs three stages, each kept when up to date:
   | A | Cross; also jumps | Y, Down or Left | Square: Morph Ball |
   | B | Circle: beam wheel | Up, or + | Triangle: pause |
   | stick | turn, jump (push up) | stick | move, strafe |
-  | stick click | height | stick click, or − | VR menu |
+  | stick click | map or quick panel; held 1 s: height | stick click, or − | VR menu |
 
   X and Right do nothing. The pair rumbles at 30% of the rumble setting. **Joy-Cons aim with the hands** (on by default; the launcher's
   Settings, or CONFIG in the VR menu) turns this off: the pair is then a gamepad and plays the

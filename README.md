@@ -38,8 +38,10 @@ package or release built from it.
 3. On PC, set your headset's OpenXR runtime as active and keep **Enable VR** on in **Port Config**.
    Press **Play**.
 4. Check the **Layout** tab for the controller bindings.
-5. In game, tap the right stick to open the six-button quick panel. Touch a button with your
-   other hand to choose a visor, open the map or pause. Hold the right stick to calibrate height.
+5. In game, click the right stick to open the six-button quick panel. Touch a button with your
+   other hand to choose a visor, open the map or pause. With the visor gesture on, the click opens
+   and closes the map instead; **Right stick click** in the launcher and **RIGHT STICK CLICK** in
+   the VR menu choose. Hold the right stick down for a second to calibrate height.
    Click the left stick to open or close the VR menu. Custom controller layouts can reassign these.
    **RECENTER** at the top of the VR menu makes where you look the game's forward, on PC and Quest.
 6. Use **Calibration** to place the arm cannon. **Cannon Textures** applies textures you import to

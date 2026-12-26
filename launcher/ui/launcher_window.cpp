@@ -533,7 +533,7 @@ void LauncherWindow::ShowSetupNotes() {
 <li>Check the Layout tab for controller bindings.</li>
 <li>To bring over your VR settings from PrimedGun v2 (Metroid Prime) or from PrimedGun on Dolphin, use Import PrimedGun Settings on this tab.</li>
 <li>Saves from Dolphin or PrimeHack: in game, F1 &gt; System &gt; Memory card can share or mirror an emulator's memory card.</li>
-<li>Once in game, tap and release the right stick for the floating visor, map and pause panel. Hold it for 1 second to set your height.</li>
+<li>Once in game, click the right stick for the floating panel of visors, map and pause, or straight for the map with the visor gesture on (<b>Controller</b> tab). Hold it for 1 second to set your height.</li>
 <li>Settings changed here while the game runs apply in game at once (Enable VR waits for the next start). Changes made in game with F1 or the headset's menu show here too.</li>
 <li>Use Save Settings after changing PrimedGun options; Play saves them too.</li>
 </ul>)"),

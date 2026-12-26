@@ -247,7 +247,7 @@ void TestRows() {
   s.calibration_page = 1;
   Check(ItemCount(s, View{}) == 12, "calibration page 2");
   s.tab = kControlTab;
-  Check(ItemCount(s, View{}) == 10, "control page 1 (with MORPH BALL JUMP and LOCK-ON DODGE FLICK)");
+  Check(ItemCount(s, View{}) == 11, "control page 1 (with MORPH BALL JUMP to RIGHT STICK CLICK)");
   s.control_page = 1;
   Check(ItemCount(s, View{}) == 8, "control page 2");
   s.tab = kMovementTab;
@@ -425,12 +425,13 @@ void TestClicks() {
   {
     Check(v.ball_jump == BallJump::Mode::Flick, "morph ball jump defaults to flick");
     const auto controls = BuildRows(s, v, view);
-    Check(controls.size() == 10 && controls[5].label == "JUMP" && controls[5].value == "BOTH" &&
+    Check(controls.size() == 11 && controls[5].label == "JUMP" && controls[5].value == "BOTH" &&
               controls[6].label == "MORPH BALL JUMP" && controls[6].value == "FLICK" &&
               controls[7].label == "LOCK-ON DODGE FLICK" && controls[7].value == "ON" &&
-              controls[8].label == "LONGER HELD PRESS FOR VR MENU" &&
-              controls[9].label == "MENU REQUIRES HAND NEAR HEAD",
-          "morph ball jump and dodge flick rows");
+              controls[8].label == "RIGHT STICK CLICK - PANEL WHILE VISOR GESTURE IS OFF" &&
+              controls[8].value == "MAP" && controls[9].label == "LONGER HELD PRESS FOR VR MENU" &&
+              controls[10].label == "MENU REQUIRES HAND NEAR HEAD",
+          "the rows added after JUMP");
     // JUMP cycles the look stick, the button and both, and the Layout tab names what jumps.
     Check(LayoutLines(v)[1] == "JUMP: R STICK UP/R PRIMARY", "the stick and the button jump by default");
     Click(s, v, view, kLabelX, RowY(kControlTab, 5), now, actions);
@@ -457,23 +458,44 @@ void TestClicks() {
           "the dodge flick turns off");
     Click(s, v, view, kLabelX, RowY(kControlTab, 7), now, actions);
     Check(v.dodge_flick, "and on");
+    // RIGHT STICK CLICK: the map, or the panel; the Layout tab says which, and the panel stays while
+    // the visor gesture is off.
+    Check(LayoutLines(v)[7].find("R STICK CLICK") == std::string::npos &&
+              LayoutLines(v)[14].rfind("PANEL/HEIGHT: ", 0) == 0,
+          "the panel without the visor gesture");
+    v.xr_dpad_enabled = true;
+    Check(BuildRows(s, v, view)[8].label == "RIGHT STICK CLICK" && LayoutLines(v)[7] == "MAP: R STICK CLICK" &&
+              LayoutLines(v)[14] == "SET HEIGHT: HOLD R STICK CLICK" &&
+              LayoutHelp(v)[0] == "CLICK R STICK FOR THE MAP - HOLD TO RESET HEIGHT" &&
+              LayoutHelp(v)[2] == "VISORS: L STICK BESIDE YOUR HEAD - L TRIGGER THERE SCANS",
+          "the map on the click");
+    Click(s, v, view, kLabelX, RowY(kControlTab, 8), now, actions);
+    Check(v.right_stick_click == StickClick::Mode::Panel && BuildRows(s, v, view)[8].value == "QUICK PANEL" &&
+              LayoutLines(v)[14] == "PANEL/HEIGHT: R STICK CLICK" && LayoutHelp(v)[2].empty(),
+          "map -> quick panel");
+    Click(s, v, view, kLabelX, RowY(kControlTab, 8), now, actions);
+    Check(v.right_stick_click == StickClick::Mode::Map, "-> map again");
+    v.xr_dpad_enabled = false;
     // The rows below them keep their own settings.
     const bool hold = v.vr_menu_hold_left_stick;
-    Click(s, v, view, kLabelX, RowY(kControlTab, 8), now, actions);
+    Click(s, v, view, kLabelX, RowY(kControlTab, 9), now, actions);
     Check(v.vr_menu_hold_left_stick != hold && v.ball_jump == BallJump::Mode::Flick && v.dodge_flick,
           "LONGER HELD PRESS is the next row");
-    Click(s, v, view, kLabelX, RowY(kControlTab, 8), now, actions);
+    Click(s, v, view, kLabelX, RowY(kControlTab, 9), now, actions);
     Check(v.vr_menu_hold_left_stick == hold, "and back");
     const bool head = v.vr_menu_requires_head_zone;
-    Click(s, v, view, kLabelX, RowY(kControlTab, 9), now, actions);
+    Click(s, v, view, kLabelX, RowY(kControlTab, 10), now, actions);
     Check(v.vr_menu_requires_head_zone != head, "then MENU REQUIRES HAND NEAR HEAD");
-    Click(s, v, view, kLabelX, RowY(kControlTab, 9), now, actions);
+    Click(s, v, view, kLabelX, RowY(kControlTab, 10), now, actions);
     Check(v.vr_menu_requires_head_zone == head, "and back too");
     PortVrSettings reset = v;
     reset.ball_jump = BallJump::Mode::None;
     reset.dodge_flick = false;
+    reset.right_stick_click = StickClick::Mode::Panel;
     ResetController(reset);
-    Check(reset.ball_jump == BallJump::Mode::Flick && reset.dodge_flick, "RESET CONTROLLER restores both flicks");
+    Check(reset.ball_jump == BallJump::Mode::Flick && reset.dodge_flick &&
+              reset.right_stick_click == StickClick::Mode::Map,
+          "RESET CONTROLLER restores them");
   }
   Check(!v.xr_dpad_enabled, "near-head visor selection defaults off");
   // The control tab's second page: optional near-head gesture, then back.

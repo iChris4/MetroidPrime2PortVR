@@ -132,9 +132,9 @@ public:
 // Floating quick panel. Coordinates are metres in its X/Z icon plane.
 namespace PortVr::QuickPanel {
 inline constexpr int MapSlot = 4, PauseSlot = 5;
-// A tap is decided on release. Holding never opens the panel, and calibration
+// A tap is decided on release. Holding never opens anything, and calibration
 // fires once per hold. Lost gameplay/tracking cancels and requires a release.
-enum class StickAction { None, TogglePanel, SetHeight };
+enum class StickAction { None, Tap, SetHeight };
 class StickTracker {
     bool ready=false, down=false, fired=false;
     double started=0.;
@@ -144,7 +144,7 @@ public:
         if (!active) { Reset(); return StickAction::None; }
         if (!pressed) {
             const auto action=down && !fired ?
-                (now-started>=1. ? StickAction::SetHeight:StickAction::TogglePanel):StickAction::None;
+                (now-started>=1. ? StickAction::SetHeight:StickAction::Tap):StickAction::None;
             ready=true; down=fired=false;
             return action;
         }

@@ -51,7 +51,7 @@ object PrimedGunTabs {
         "vr_rumble_enabled",
         "vr_rumble_intensity",
         "vr_rumble_hand", "vr_xr_dpad_enabled", "vr_combat_jump_use_primary_button",
-        "vr_ball_jump", "vr_dodge_flick", "vr_beam_wheel_hud_highlight",
+        "vr_ball_jump", "vr_dodge_flick", "vr_right_stick_click", "vr_beam_wheel_hud_highlight",
         "vr_grip_inputs_enabled", "vr_grip_inputs_use_trackpad", "vr_trackpad_press_threshold",
         "vr_index_grip_press_threshold", "vr_directional_movement_enabled",
         "vr_directional_movement_use_right_stick", "vr_directional_movement_use_hmd_direction",
@@ -146,8 +146,17 @@ object PrimedGunTabs {
         add(slider(context, R.string.primedgun_rumble_intensity, "vr_rumble_intensity"))
 
         add(PrimedGunItem.Header("Visor selection"))
-        add(PrimedGunItem.Note("Tap the panel stick binding to open or close. Touch a button with the other hand to select it; hold the stick binding to calibrate height."))
-        add(PrimedGunItem.Switch("Near-head visor gesture (optional)",
+        add(
+            choice(
+                context, R.string.primedgun_stick_click, "vr_right_stick_click",
+                listOf(
+                    R.string.primedgun_stick_click_map to "map",
+                    R.string.primedgun_stick_click_panel to "panel",
+                ),
+                R.string.primedgun_stick_click_note
+            )
+        )
+        add(PrimedGunItem.Switch("Near-head visor gesture",
             get = { LauncherSettings.bool("vr_xr_dpad_enabled") },
             set = { LauncherSettings.setBool("vr_xr_dpad_enabled", it) }))
         add(PrimedGunItem.Note("Hold the off hand near the headset: its stick selects visors, and its trigger scans at once, with the Scan Visor while it is held and the Combat Visor after."))

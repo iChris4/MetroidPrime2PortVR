@@ -375,7 +375,14 @@ void DrawVrDebugTab() {
   }
 
   ImGui::SeparatorText("Visor selection");
-  ImGui::TextWrapped("Tap and release the right stick for the floating visor, map and pause panel; hold for 1 second to set height. Touch a button with the off-hand index finger; no grip press is needed.");
+  int stickClick = static_cast< int >(s.right_stick_click);
+  if (ImGui::Combo("Right stick click", &stickClick, "Map\0Quick panel\0")) {
+    s.right_stick_click = static_cast< StickClick::Mode >(stickClick);
+    changed = true;
+  }
+  ImGui::TextWrapped("Map: a click opens and closes the map. It needs the visor gesture below: while that is off "
+                     "the click opens the quick panel. Quick panel: visors, map and pause, touched with the "
+                     "off-hand index finger. Held for 1 second the click sets the height.");
   changed |= ImGui::Checkbox("Near-head visor gesture (optional)", &s.xr_dpad_enabled);
   ImGui::TextWrapped("Hold the off-hand controller beside the headset and push its stick: up combat, left scan, "
                      "down echo, right dark. Meanwhile that stick does not move Samus.\n"

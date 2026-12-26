@@ -49,6 +49,9 @@ inline int PartOf(int binding) noexcept { return binding >= 1 && binding <= 32 ?
 // A stick pushed one way: "push", not "press".
 inline bool IsStickPush(int binding) noexcept { return PartOf(binding) >= 8 && PartOf(binding) <= 11; }
 
+// A stick pressed down: "click".
+inline bool IsStickClick(int binding) noexcept { return PartOf(binding) == 5; }
+
 inline std::wstring ControlName(int binding, int labels) {
     if (binding == 33 || binding == 34) return binding == 33 ? L"the right X button" : L"the right Y button";
     if (binding == 35 || binding == 36) return binding == 35 ? L"left button 3" : L"left button 4";
@@ -135,7 +138,7 @@ struct Controls {
     int back = 0;  // the map's way out too
     int mark = 0;  // the GameCube pad's X there
     int start = 0;
-    bool title = false;    // in the title menu, where the panel's control is the GameCube pad's Z
+    bool title = false;    // in the title menu, where the right stick's click is the GameCube pad's Z
     bool exit = false;     // its Exit Game is on screen, where the way back is that Z, held
     bool pictures = false; // a button that has its name on it is shown, not named
 };
@@ -163,7 +166,7 @@ inline Controls ControlsFor(const PortVrSettings& s, int family = 0) noexcept {
         c.move_right = s.directional_movement_use_right_stick;
         c.at_head = s.xr_dpad_enabled;
         c.gesture_right = c.off_right;
-        c.panel = 21;
+        (StickClickOpensMap(s) ? c.map : c.panel) = 21; // the right stick's click
         c.bomb = weapon + 1;
         c.unmorph = off + 1;
         c.boost = 18;

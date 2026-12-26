@@ -687,7 +687,9 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         if (playerState.HasPowerUp(CPlayerState::kIT_EchoVisor)) wristOwned |= 2u;
     }
     // Preserve custom binding compatibility: tap opens on release; a one-second
-    // hold calibrates once and can never fall through to a panel-opening tap.
+    // hold calibrates once and can never fall through to an opening tap. What a
+    // tap opens is RIGHT STICK CLICK's to say (vr_stick_click.h). The map opens
+    // in Morph Ball too, as it does on the GameCube pad; the rest does not.
     const bool quickPressed = settings.custom_layout_enabled
         ? ControllerLayout::Pressed(snapshot.controllers, settings.custom_height, ControllerLayout::Thresholds(settings))
         : snapshot.controllers[1].connected && snapshot.controllers[1].thumbstick_click;
@@ -697,13 +699,20 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
     const auto& quickController=snapshot.controllers[quickHand];
     const bool quickActive=gameplay && VrImmersive() && snapshot.head_pose.valid &&
         quickController.connected && (quickController.grip_pose.valid || quickController.aim_pose.valid);
-    const auto quickAction=g_quickStick.Update(quickActive,quickPressed,NowSeconds());
-    if (!quickActive) g_quickOpen=false;
+    const bool clickOpensMap=StickClickOpensMap(settings);
+    const bool mapActive=clickOpensMap && (gameplay || morph_ball) && quickController.connected;
+    const auto quickAction=g_quickStick.Update(quickActive || mapActive,quickPressed,NowSeconds());
+    if (!quickActive || clickOpensMap) g_quickOpen=false;
     if (quickAction==QuickPanel::StickAction::SetHeight) {
         g_quickOpen=false;
-        OpenXRRequestHeightCalibration();
-        PortLog::Write("[quick-panel] height set by one-second stick hold\n");
-    } else if (quickAction==QuickPanel::StickAction::TogglePanel) {
+        if (quickActive) {
+            OpenXRRequestHeightCalibration();
+            PortLog::Write("[quick-panel] height set by one-second stick hold\n");
+        }
+    } else if (quickAction==QuickPanel::StickAction::Tap && clickOpensMap) {
+        g_quickMapUntil=NowSeconds()+.65;
+        PortLog::Write("[vr] map by stick click\n");
+    } else if (quickAction==QuickPanel::StickAction::Tap) {
         g_quickOpen=!g_quickOpen;
         PortLog::Write("[quick-panel] %s by stick release\n",g_quickOpen ? "opened":"closed");
     }
@@ -720,7 +729,8 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
         WristVisor::SlotMask(wristOwned) | (1u << QuickPanel::MapSlot) | (1u << QuickPanel::PauseSlot),
         mgr && (wristHover >= QuickPanel::MapSlot || VisorPressAccepted(*mgr, *mgr->GetPlayer(0), true)));
     g_wristHover = wristHover;
-    if (!gameplay) { g_wristRequests.Reset(); g_quickMapUntil = g_quickPauseUntil = 0; }
+    if (!gameplay) { g_wristRequests.Reset(); g_quickPauseUntil = 0; }
+    if (!gameplay && !morph_ball) g_quickMapUntil = 0;
     if (selected == QuickPanel::MapSlot) g_quickMapUntil = NowSeconds() + .65;
     else if (selected == QuickPanel::PauseSlot) g_quickPauseUntil = NowSeconds() + .65;
     else if (selected >= 0) g_wristRequests.Submit(WristVisor::VisorForSlot[selected], NowSeconds());
@@ -917,8 +927,12 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
     } else {
         ApplyClassic(left, right, weapon_hand, morph_ball, mgr != nullptr && mgr->GetInMapScreen(), settings,
                      snapshot.interaction_profiles, pad);
-        // The title menu's Erase File is Z, which no control presses there. The quick panel's does, as
-        // it is the way to the map in play.
+        // The click that opens the map closes it, as Z does on the GameCube pad.
+        if (clickOpensMap && quickPressed && mgr != nullptr && mgr->GetInMapScreen()) {
+            pad.button |= PAD_TRIGGER_Z;
+        }
+        // The title menu's Erase File is Z, which no control presses there. The right stick's click
+        // does, as it is the way to the map in play.
         const bool exit_legend = CGameOptions::IsFrontEndActive() && g_exit_legend;
         if (CGameOptions::IsFrontEndActive() && !exit_legend && quickPressed) {
             pad.button |= PAD_TRIGGER_Z;
@@ -985,7 +999,7 @@ void VrPadUpdate(const CStateManager* mgr) noexcept {
     }
     // A quick-action overlay must never lock the game if its graphics or tracking
     // are unavailable. Only a finger contacting a button consumes off-hand input.
-    if (gameplay && NowSeconds() < g_quickMapUntil) pad.button |= PAD_TRIGGER_Z;
+    if ((gameplay || morph_ball) && NowSeconds() < g_quickMapUntil) pad.button |= PAD_TRIGGER_Z;
     if (gameplay && NowSeconds() < g_quickPauseUntil) pad.button |= PAD_BUTTON_START;
     // A console press (MP2_CONSOLE: the shader tour, desk tests) on top of the controllers': the
     // write below replaces the console's own (a Quest on a desk reports its hands as controllers).

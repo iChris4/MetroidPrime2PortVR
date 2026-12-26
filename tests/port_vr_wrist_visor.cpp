@@ -149,7 +149,7 @@ int main() {
     Check(stick.Update(true,true,0.)==SA::None,"held button on tracking entry is ignored");
     stick.Update(true,false,.1);
     Check(stick.Update(true,true,1.)==SA::None,"press does not open panel immediately");
-    Check(stick.Update(true,false,1.1)==SA::TogglePanel,"short click opens on release");
+    Check(stick.Update(true,false,1.1)==SA::Tap,"short click opens on release");
     stick.Update(true,true,2.);
     Check(stick.Update(true,true,2.99)==SA::None,"height waits the full second");
     Check(stick.Update(true,true,3.)==SA::SetHeight,"one-second hold sets height");
@@ -162,7 +162,7 @@ int main() {
     Check(stick.Update(true,true,12.)==SA::None,"lost gameplay cancels an unfinished hold");
     Check(stick.Update(true,false,12.1)==SA::None,"cancelled hold cannot turn into a tap");
     stick.Update(true,true,13.);
-    Check(stick.Update(true,false,13.1)==SA::TogglePanel,"fresh tap works after tracking recovery");
+    Check(stick.Update(true,false,13.1)==SA::Tap,"fresh tap works after tracking recovery");
 
     HeightCalibration height;
     std::array<float,3> base{1.f,1.2f,2.f};

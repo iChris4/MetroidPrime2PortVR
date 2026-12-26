@@ -78,12 +78,23 @@ void BuildControllerTab(TabContext& ctx, QTabWidget* tabs) {
 
   ctx.Separator(layout);
   layout->addWidget(ctx.Section(QObject::tr("Visor selection")));
-  layout->addWidget(ctx.Section(QObject::tr("Right stick: tap for quick panel, hold 1 second to set height")));
-  ctx.Check(layout, QObject::tr("Near-head visor gesture (optional)"), "vr_xr_dpad_enabled", {},
+  ctx.Combo(layout, QObject::tr("Right stick click"), "vr_right_stick_click",
+            {{QObject::tr("Map (default)"), QStringLiteral("map")},
+             {QObject::tr("Quick panel"), QStringLiteral("panel")}});
+  auto* stickClickNote =
+      new QLabel(QObject::tr("Map: a click opens and closes the map. It needs the visor gesture below; while "
+                             "that is off, the click opens the quick panel. Quick panel: visors, map and "
+                             "pause, touched with the other hand. Held for 1 second, the click sets your "
+                             "height. A custom controller layout has its own Map control."));
+  stickClickNote->setWordWrap(true);
+  stickClickNote->setObjectName(QStringLiteral("PrimedGunMuted"));
+  layout->addWidget(stickClickNote);
+  ctx.Check(layout, QObject::tr("Near-head visor gesture"), "vr_xr_dpad_enabled", {},
             QObject::tr("Hold the offhand near your headset and use its stick to select visors. "
                         "Its trigger there scans at once: the Scan Visor while it is held, then the "
                         "Combat Visor. "
-                        "Off by default; use the floating visor panel instead."));
+                        "Off by default: the right stick's click then opens the quick panel, which "
+                        "has the visors."));
   ctx.Float(layout, QObject::tr("Head radius"), "vr_xr_dpad_head_radius");
   ctx.Float(layout, QObject::tr("Below head"), "vr_xr_dpad_head_y_below");
   ctx.Float(layout, QObject::tr("Stick deadzone"), "vr_xr_dpad_deadzone");
@@ -135,7 +146,7 @@ void BuildControllerTab(TabContext& ctx, QTabWidget* tabs) {
           "vr_rumble_enabled",
           "vr_rumble_intensity",
           "vr_rumble_hand", "vr_xr_dpad_enabled", "vr_combat_jump_use_primary_button",
-          "vr_ball_jump", "vr_dodge_flick", "vr_beam_wheel_hud_highlight",
+          "vr_ball_jump", "vr_dodge_flick", "vr_right_stick_click", "vr_beam_wheel_hud_highlight",
           "vr_grip_inputs_enabled", "vr_grip_inputs_use_trackpad", "vr_trackpad_press_threshold",
           "vr_index_grip_press_threshold", "vr_directional_movement_enabled",
           "vr_directional_movement_use_right_stick", "vr_directional_movement_use_hmd_direction",

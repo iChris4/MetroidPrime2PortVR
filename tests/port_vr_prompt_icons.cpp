@@ -49,6 +49,9 @@ int main(int argc, char** argv) {
   Is(Menu(s, Button::Start), "quest_y", "Start");
   Is(Menu(s, Button::Y), "quest_grip_r", "the legend");
   Is(Menu(s, Button::Z), "quest_b", "the map's exit, which has no button of its own");
+  PortVrSettings click = s;
+  click.xr_dpad_enabled = true;
+  Is(Menu(click, Button::Z), "quest_stick_r_press", "the map's exit, the click that opened it");
   Controls title = ControlsFor(s, 0);
   title.title = true;
   Check(MenuControl({Button::Z, {}}, title) == 21, "the title menu's Z, the right stick's click");

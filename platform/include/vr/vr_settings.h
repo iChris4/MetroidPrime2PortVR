@@ -16,6 +16,7 @@
 
 #include "vr/vr_ball_jump.h"
 #include "vr/vr_jump_control.h"
+#include "vr/vr_stick_click.h"
 
 namespace PortVr {
 
@@ -167,6 +168,9 @@ struct PortVrSettings {
     // PrimedGun: locked on, a flick of the off hand's controller dodges to the side the stick is
     // pushed (vr/vr_dodge_flick.h): the VR menu's LOCK-ON DODGE FLICK.
     bool dodge_flick = true;
+    // PrimedGun: what a click of the right stick opens in play (vr/vr_stick_click.h): the VR menu's
+    // RIGHT STICK CLICK. Ask StickClickOpensMap.
+    StickClick::Mode right_stick_click = StickClick::Mode::Map;
     // Apple Vision Pro: a combined Joy-Con pair plays as two tracked controllers, each half posed by
     // the hand holding it (platform/vr/visionos/xr_visionos_hand_controllers.mm). Off, it is a gamepad.
     bool joycon_hand_tracking = true;
@@ -268,6 +272,11 @@ struct PortVrSettings {
         return cannon_targeting && gun_targeting_enabled && !scanVisor;
     }
 };
+
+// Whether a click of the right stick opens the map: vr/vr_stick_click.h.
+inline bool StickClickOpensMap(const PortVrSettings& s) noexcept {
+    return StickClick::OpensMap(s.right_stick_click, s.xr_dpad_enabled, s.custom_layout_enabled);
+}
 
 inline constexpr float kVrRenderScaleMin = 0.25f;
 inline constexpr float kVrRenderScaleMax = 2.0f;

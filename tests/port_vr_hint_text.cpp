@@ -36,6 +36,7 @@ Picture PictureFor(uint32_t texture) {
   case 0x41: return {Button::CStick, Toward::Left};
   case 0x50: return {Button::DPad, {}};
   case 0x51: return {Button::DPad, Toward::Down};
+  case 0x60: return {Button::Z, {}};
   default: return {};
   }
 }
@@ -51,6 +52,7 @@ const std::wstring kBeam = L"&image=SA,3.0,0.6,1.0,00000040,00000041;";
 const std::wstring kBeamLit = L"&image=SA,3.0,0.6,1.0,00000041,00000040;"; // the pushed frame first
 const std::wstring kVisor = L"&image=SA,3.0,0.6,0.85,00000050,00000051;";
 const std::wstring kVisors = L"&image=SI,0.6,0.85,00000050;";
+const std::wstring kZ = L"&image=SI,1.0,1.0,00000060;";
 const std::wstring kIcon = L"&image=SI,0.70,0.68,000000FF;"; // no button
 
 std::wstring Say(const std::wstring& text, About about, const PortVrSettings& settings, int family = 0) {
@@ -190,9 +192,23 @@ int main() {
   Says(dash, About::Dash, s, L"Use the left stick and tap A to dash.", "no flick");
   const std::wstring map = L"Press Z to open the map.";
   Says(map, About::Map, s,
+       L"Click the right stick to access the map. When you're finished, click it again to resume play.",
+       "the map on the stick's click");
+  Says(L"Now press " + kZ + L" to see it.", About::Foot, s, L"Now click the right stick to see it.", "a click");
+  Says(kZ + L" to open the map.", About::Foot, s, L"Click the right stick to open the map.",
+       "a click first in the message");
+  PortVrSettings on_panel = s;
+  on_panel.right_stick_click = PortVr::StickClick::Mode::Panel;
+  Says(map, About::Map, on_panel,
        L"Click the right stick and touch the Map icon with your left hand to access the map. Press B to resume "
        L"play.",
        "the map on the quick panel");
+  on_panel = s;
+  on_panel.xr_dpad_enabled = false;
+  Says(map, About::Map, on_panel,
+       L"Click the right stick and touch the Map icon with your left hand to access the map. Press B to resume "
+       L"play.",
+       "the map on the quick panel, without the visor gesture");
 
   // The cannon in the left hand.
   PortVrSettings left = s;
@@ -215,7 +231,10 @@ int main() {
   custom.custom_visor_hold = 4;
   Says(L"Press " + kA + L" to fire.", About::Foot, custom, L"Press the right grip to fire.", "custom A");
   Says(map, About::Map, custom,
-       L"Press the left stick to access the map. Press Circle to resume play.", "custom map");
+       L"Click the left stick to access the map. When you're finished, click it again to resume play.", "custom map");
+  custom.custom_map = 4;
+  Says(map, About::Map, custom, L"Press the left grip to access the map. Press Circle to resume play.",
+       "custom map on a button");
   Says(L"Press " + kVisor + L" to see it.", About::Foot, custom,
        L"Hold the left grip and push the left stick down to see it.", "custom visors");
   custom.custom_missile = 0;

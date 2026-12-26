@@ -195,6 +195,16 @@ inline bool Put(std::wstring& out, const Words& words, bool starts, bool held) {
             return true;
         }
     }
+    if (IsStickClick(words.control) && !held) {
+        if (starts) {
+            add(L"click " + words.name, true);
+            return true;
+        }
+        if (take(L"press ", capital) || take(L"tap ", capital)) {
+            add(L"click " + words.name, capital);
+            return true;
+        }
+    }
     if (starts) {
         out += (held ? L"Hold " : L"Press ") + words.name;
         return true;
@@ -234,10 +244,13 @@ inline std::wstring OwnWords(About about, const Controls& c) {
     case About::Map: {
         std::wstring open = NameAndPicture(c, c.map);
         if (!open.empty()) {
-            open = (IsStickPush(c.map) ? L"push " : L"press ") + open;
+            open = (IsStickPush(c.map) ? L"push " : IsStickClick(c.map) ? L"click " : L"press ") + open;
         } else if (c.panel != 0) {
             open = L"click " + ControlName(c.panel, c.labels) + L" and touch the Map icon with your " +
                    Side(c.off_right) + L" hand";
+        }
+        if (IsStickClick(c.map) && !open.empty()) { // in the game's own words: the same button is the way out
+            return Sentence(open) + L" to access the map. When you're finished, click it again to resume play.";
         }
         const std::wstring back = NameAndPicture(c, c.back);
         if (open.empty() || back.empty()) return {};

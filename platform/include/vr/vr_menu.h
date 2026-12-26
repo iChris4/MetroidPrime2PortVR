@@ -204,12 +204,13 @@ inline constexpr uint32_t kCalibrationHelmetSizeIndex = 36;
 inline constexpr uint32_t kCalibrationAddedItems = 2;
 inline constexpr uint32_t kControlFirstPageItems = 8;
 inline constexpr uint32_t kControlTotalItems = 16;
-// PrimedGun: MORPH BALL JUMP and LOCK-ON DODGE FLICK, shown after JUMP on the first page,
-// numbered after PrimedGun's sixteen.
+// PrimedGun: MORPH BALL JUMP, LOCK-ON DODGE FLICK and RIGHT STICK CLICK, shown after JUMP on the
+// first page, numbered after PrimedGun's sixteen.
 inline constexpr uint32_t kControlBallJumpShownAt = 6;
 inline constexpr uint32_t kControlBallJumpIndex = 16;
 inline constexpr uint32_t kControlDodgeFlickIndex = 17;
-inline constexpr uint32_t kControlAddedItems = 2;
+inline constexpr uint32_t kControlStickClickIndex = 18;
+inline constexpr uint32_t kControlAddedItems = 3;
 // The most rows a page of the port's tabs holds, as PrimedGun's longest page.
 inline constexpr uint32_t kRowsPerPage = 12;
 // PREVIOUS (left) and NEXT (right), under the longest list and clear of the
@@ -1307,6 +1308,11 @@ inline std::vector<Row> BuildRows(const State& s, const PortVrSettings& v, const
                                                           v.use_right_hand)});
             rows.push_back({"MORPH BALL JUMP", BallJump::MenuText(v.ball_jump)});
             rows.push_back({"LOCK-ON DODGE FLICK", OnOff(v.dodge_flick)});
+            // Without the gesture the panel is the way to the visors (vr_stick_click.h).
+            rows.push_back({v.right_stick_click == StickClick::Mode::Map && !v.xr_dpad_enabled
+                                ? "RIGHT STICK CLICK - PANEL WHILE VISOR GESTURE IS OFF"
+                                : "RIGHT STICK CLICK",
+                            StickClick::MenuText(v.right_stick_click)});
             rows.push_back({"LONGER HELD PRESS FOR VR MENU", OnOff(v.vr_menu_hold_left_stick)});
             rows.push_back({"MENU REQUIRES HAND NEAR HEAD", OnOff(v.vr_menu_requires_head_zone)});
         } else {
@@ -1411,13 +1417,13 @@ inline std::array<std::string,16> LayoutLines(const PortVrSettings& v) {
         "JUMP: "+jump, "MORPH: "+mapped(v.custom_morph,off+1),
         "PAUSE: "+mapped(v.custom_pause,off+2), "VR MENU: "+menu,
         "HOLD CANNON: "+input(off+4), "LOCK/GRAPPLE: "+mapped(v.custom_lock,off+3),
-        "MAP: "+mapped(v.custom_map,0),
+        "MAP: "+mapped(v.custom_map,StickClickOpensMap(v) ? 21 : 0),
         std::string("LOOK/TURN: ")+(lookRight ? "R STICK" : "L STICK"),
         "BEAM SELECT: "+mapped(v.custom_beam,weapon+2),
         "SHOOT: "+mapped(v.custom_shoot,weapon+3),
         "MISSILES: "+mapped(v.custom_missile,v.grip_inputs_enabled ? weapon+4 : 0),
         "SELECT: "+mapped(v.custom_confirm,17), "BACK: "+mapped(v.custom_back,18),
-        "PANEL/HEIGHT: "+mapped(v.custom_height,21), "LIGHT/DARK MAP: "+mapped(v.custom_map_swap,1)};
+        (StickClickOpensMap(v) ? "SET HEIGHT: HOLD " : "PANEL/HEIGHT: ")+mapped(v.custom_height,21), "LIGHT/DARK MAP: "+mapped(v.custom_map_swap,1)};
 }
 inline std::array<std::string,3> LayoutHelp(const PortVrSettings& v) {
     auto panel = LayoutInput(v.custom_layout_enabled ? v.custom_height : 21,
@@ -1428,6 +1434,12 @@ inline std::array<std::string,3> LayoutHelp(const PortVrSettings& v) {
                 ""};
     if (panel.size() >= 6 && panel.compare(panel.size()-6,6," CLICK")==0)
         panel.resize(panel.size()-6);
+    if (StickClickOpensMap(v)) {
+        const std::string off = v.use_right_hand ? "L" : "R";
+        return {"CLICK "+panel+" FOR THE MAP - HOLD TO RESET HEIGHT",
+                "GRAPPLE: AIM OFFHAND AT A GRAPPLE POINT AND HOLD LOCK-ON.",
+                "VISORS: "+off+" STICK BESIDE YOUR HEAD - "+off+" TRIGGER THERE SCANS"};
+    }
     return {"CLICK "+panel+" FOR VISORS/MAP - HOLD TO RESET HEIGHT",
             "GRAPPLE: AIM OFFHAND AT A GRAPPLE POINT AND HOLD LOCK-ON.",
             ""};
@@ -1439,7 +1451,7 @@ inline void DrawLayoutTextPage(Pixels& pixels, const PortVrSettings& v) {
     DrawString(pixels,width,height,title,(width-TextWidth(title,3))/2,124,3,title_color);
     const auto help=LayoutHelp(v);
     for (int i=0;i<3;++i) {
-        const int y=i==0 ? 174 : i==1 ? 466 : 486;
+        const int y=i==0 ? 174 : i==2 ? 476 : help[2].empty() ? 466 : 456; // two lines: clear of the edge
         const int scale=TextWidth(help[i].c_str(),2)<=width-32 ? 2 : 1;
         DrawString(pixels,width,height,help[i].c_str(),(width-TextWidth(help[i].c_str(),scale))/2,y,scale,
                    i==2 ? body_color : accent_color);
@@ -1742,6 +1754,7 @@ inline void ResetController(PortVrSettings& v) {
     v.jump_control = PortVrSettings{}.jump_control;
     v.ball_jump = PortVrSettings{}.ball_jump;
     v.dodge_flick = PortVrSettings{}.dodge_flick;
+    v.right_stick_click = PortVrSettings{}.right_stick_click;
     v.vr_menu_hold_left_stick = false;
     v.vr_menu_requires_head_zone = false;
     v.vr_menu_floating = false;
@@ -1795,6 +1808,7 @@ inline void ResetAll(PortVrSettings& v) {
     v.jump_control = d.jump_control;
     v.ball_jump = d.ball_jump;
     v.dodge_flick = d.dodge_flick;
+    v.right_stick_click = d.right_stick_click;
     v.gun_targeting_enabled = d.gun_targeting_enabled;
     v.cannon_targeting = d.cannon_targeting;
     v.gun_targeting_distance = d.gun_targeting_distance;
@@ -2219,6 +2233,9 @@ inline void Activate(State& s, PortVrSettings& v, const View& view, double now, 
             break;
         case kControlDodgeFlickIndex:
             v.dodge_flick = !v.dodge_flick;
+            break;
+        case kControlStickClickIndex:
+            v.right_stick_click = StickClick::Next(v.right_stick_click);
             break;
         case 6:
             v.vr_menu_hold_left_stick = !v.vr_menu_hold_left_stick;

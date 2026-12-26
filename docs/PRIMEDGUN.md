@@ -1,3 +1,24 @@
+## The map on a click of the right stick (2026-12-26)
+
+Asked for by the player: a click of the right stick opens the map, the prompts and messages say so,
+and a setting gives the click back to the quick panel (visors, map, pause).
+
+- The click opens the map when the stick is let go, on foot and as the Morph Ball, and closes it
+  again, as Z does on the GameCube pad. Held for a second it still sets the height, on foot only.
+- RIGHT STICK CLICK (MAP or QUICK PANEL): VR menu > CONTROL, VR Settings > Controls, both launchers,
+  the F1 window, `vr_right_stick_click` in the settings file. The rule is
+  `platform/include/vr/vr_stick_click.h` (`port_vr_stick_click_tests`).
+- **While the near-head visor gesture is off, the click opens the panel, whatever the setting**: the
+  panel is then the only way to the visors. The VR menu's row says so. The gesture is off unless the
+  player turns it on.
+- A custom controller layout has a Map control of its own and keeps the panel on its other one.
+- The message about the map reads "Click the right stick (picture) to access the map. When you're
+  finished, click it again to resume play.", and Exit on the map shows the clicked stick. Both
+  follow the setting (`vr_control_names.h`, `vr_hint_text.h`).
+
+Checked on the PC with a stand-in headset: map, Morph Ball, hold, panel, gesture off, left-handed,
+and both pages of the message. Confirmed by the player in the headset (2026-12-26).
+
 ## The menu trees in 3D, VR Settings, a quicker menu stick, Quit Game (2026-12-26)
 
 Asked for by the player: lines between the options that are three-dimensional, to make finding one's

@@ -96,6 +96,8 @@ inline constexpr Option kControls[] = {
                    "Right"),
     VR_OPTION_SWITCH("Visor Gesture", "The free hand beside your head: its trigger scans, its stick picks a visor.",
                      "NEAR-HEAD VISOR GESTURE", xr_dpad_enabled),
+    VR_OPTION_ENUM("Right Stick Click", "Opens the map, or the quick panel. The map needs the Visor Gesture on.",
+                   "RIGHT STICK CLICK", right_stick_click, StickClick::Mode, "Map", "Quick Panel"),
     VR_OPTION_NUMBER("Gesture Reach", "How near your head the free hand has to be.", "HEAD RADIUS",
                      xr_dpad_head_radius, " m"),
     VR_OPTION_SWITCH("Grip Buttons", "Squeezing the cannon's controller fires a missile.", "GRIP INPUT",
@@ -213,7 +215,7 @@ inline List Options(size_t page, bool standalone) {
     return list;
 }
 
-// The VR menu, open on the option's row; false without one.
+// The VR menu, open on the option's row; false without one. A note may follow the row's name (" - ").
 inline bool FindRow(const Option& option, const PortVrSettings& v, const VrMenu::View& view, VrMenu::State& at) {
     const std::string name = option.row;
     if (name.empty()) {
@@ -227,7 +229,7 @@ inline bool FindRow(const Option& option, const PortVrSettings& v, const VrMenu:
             s.calibration_page = s.control_page = s.port_page = page;
             const auto rows = VrMenu::BuildRows(s, v, view);
             for (size_t i = 0; i < rows.size(); ++i) {
-                if (rows[i].label == name) {
+                if (rows[i].label == name || rows[i].label.rfind(name + " - ", 0) == 0) {
                     s.selected = static_cast<uint32_t>(i);
                     at = s;
                     return true;

@@ -234,6 +234,7 @@ void TestDefaultsMatchGame() {
       {"vr_combat_jump_use_primary_button", PortVr::JumpControl::SettingName(s.jump_control)},
       {"vr_ball_jump", PortVr::BallJump::SettingName(s.ball_jump)},
       {"vr_dodge_flick", FormatBool(s.dodge_flick)},
+      {"vr_right_stick_click", PortVr::StickClick::SettingName(s.right_stick_click)},
       {"vr_joycon_hand_tracking", FormatBool(s.joycon_hand_tracking)},
       {"vr_beam_wheel_hud_highlight", FormatBool(s.beam_wheel_hud_highlight)},
       {"vr_rumble_enabled", FormatBool(s.rumble_enabled)},
@@ -434,6 +435,20 @@ void TestJumpChoices() {
     Check(PortVr::JumpControl::Parse(word, game) &&
               Canonical(*info, word) == PortVr::JumpControl::SettingName(game),
           "the launcher and the game read the jump control alike");
+  }
+}
+
+// RIGHT STICK CLICK's (vr/vr_stick_click.h).
+void TestStickClickChoices() {
+  const KeyInfo* info = FindKey("vr_right_stick_click");
+  Check(info != nullptr && info->kind == KeyKind::Choice, "the right stick's click is a launcher choice");
+  if (info == nullptr) {
+    return;
+  }
+  using PortVr::StickClick::Mode;
+  for (const Mode mode : {Mode::Map, Mode::Panel}) {
+    const std::string name = PortVr::StickClick::SettingName(mode);
+    Check(Canonical(*info, name) == name, "the launcher offers both things a click opens");
   }
 }
 
@@ -840,6 +855,7 @@ int main(int argc, char** argv) {
   TestGraphicsBackendChoices();
   TestBallJumpChoices();
   TestJumpChoices();
+  TestStickClickChoices();
   TestPortalTransitionChoices();
   TestRangesInsideGameClamps();
   TestDiscProbe(root);
