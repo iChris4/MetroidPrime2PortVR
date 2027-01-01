@@ -353,6 +353,7 @@ struct View {
     // DEBUG's CHEATS page: the game's own switches, then while a game runs the
     // items to give or take.
     std::vector<CheatEntry> cheats;
+    uint32_t moon_jump_index = UINT32_MAX; // first-page shortcut into cheats
     std::vector<CheatEntry> upgrades; // `id` is the inventory's item type
     std::vector<CheatEntry> keys;     // the same: the artifacts, or Echoes' temple keys
     // DEBUG's TELEPORT pages, filled while a game runs: the overlay's room and
@@ -544,8 +545,10 @@ enum class DebugItem : uint8_t {
     Draws,         // readout
     QuickResume,
     Suit,
+    MoonJump,
+    Count,
 };
-inline constexpr uint32_t kDebugItems = 14;
+inline constexpr uint32_t kDebugItems = static_cast<uint32_t>(DebugItem::Count);
 
 // DEBUG's third page, TELEPORT: the overlay's Teleport block. Its room and
 // world pickers are lists here, on the pages after it, which the last rows
@@ -827,7 +830,7 @@ inline uint32_t ItemCount(const State& s, const View& view) {
 
 // The top of row `index`'s text; the save-state slots sit 18 pixels lower.
 inline int RowTextY(uint32_t tab, uint32_t index) {
-    int y = 146 + static_cast<int>(index) * 22;
+    int y = 146 + static_cast<int>(index) * (tab == kDebugTab ? 21 : 22);
     if (tab == kStatesTab && index >= kStateActionRows) {
         y += 18;
     }
@@ -1083,6 +1086,8 @@ inline Row PortRow(const State& s, const PortVrSettings& v, const View& view, Po
     return {};
 }
 
+inline Row CheatRow(const View& view, uint32_t index);
+
 inline Row DebugRow(const State& s, const PortVrSettings& v, const View& view, DebugItem item) {
     const auto rate = [](float value, const char* format) {
         return value > 0.0f ? Format(format, value) : std::string("UNKNOWN");
@@ -1114,6 +1119,11 @@ inline Row DebugRow(const State& s, const PortVrSettings& v, const View& view, D
         return {"DRAWS PER FRAME", std::to_string(view.draws)};
     case DebugItem::QuickResume:
         return {"QUICK RESUME", OnOff(view.quick_resume)};
+    case DebugItem::MoonJump:
+        return view.moon_jump_index < view.cheats.size() ? CheatRow(view, view.moon_jump_index)
+                                                        : Row{"MOON JUMP", "N/A"};
+    case DebugItem::Count:
+        break;
     case DebugItem::Suit:
         return {"SUIT - CLICK TO CYCLE",view.in_game ? PortSuitChoices::Names[std::clamp(view.suit_choice,0,2)]:"NO GAME"};
     }
@@ -2521,6 +2531,12 @@ inline void Activate(State& s, PortVrSettings& v, const View& view, double now, 
             break;
         case DebugItem::DrawTags:
             actions.SetDrawTags(!view.draw_tags);
+            break;
+        case DebugItem::MoonJump:
+            if (view.moon_jump_index < view.cheats.size()) {
+                const CheatEntry& cheat = view.cheats[view.moon_jump_index];
+                if (!cheat.held) actions.SetCheat(cheat.id, !cheat.on);
+            }
             break;
         case DebugItem::QuickResume:
             actions.SetQuickResume(!view.quick_resume);

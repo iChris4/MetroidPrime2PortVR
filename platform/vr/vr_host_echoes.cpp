@@ -284,6 +284,9 @@ void AddCheats(PortVr::VrMenu::View& view) {
   const std::span< const PortCheats::Switch > rows = CheatRows();
   for (uint32_t i = 0; i < rows.size(); ++i) {
     const PortCheats::Switch& row = rows[i];
+    if (row.get == PortOverlay::MoonJumpSet) {
+      view.moon_jump_index = static_cast<uint32_t>(view.cheats.size());
+    }
     if (PortMenuEntry::Blocked(row)) {
       view.cheats.push_back({i, row.name, false, "ORIGINAL EXPERIENCE"});
     } else if (i < kBeamAmmoRows && PortOverlay::InfiniteBeamAmmo()) {

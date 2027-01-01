@@ -913,6 +913,21 @@ void TestCheats() {
   double now = 10.0;
   State s{};
   s.tab = kDebugTab;
+  view.moon_jump_index = 2;
+  const auto jump = static_cast<uint32_t>(DebugItem::MoonJump);
+  Check(RowTextY(kDebugTab, jump) + 16 < kPageButtonY, "moon jump clears page buttons");
+  const float y = RowY(kDebugTab, jump);
+  Check(BuildRows(s, v, view)[jump].label == "MOON JUMP - ORIGINAL EXPERIENCE", "blocked shortcut");
+  Click(s, v, view, kLabelX, y, now, actions);
+  Check(actions.cheat == -1, "blocked shortcut ignored");
+  view.cheats[2].held = nullptr;
+  Click(s, v, view, kLabelX, y, now, actions);
+  Check(actions.cheat == 2 && actions.cheatOn, "moon jump shortcut enabled");
+  view.cheats[2].on = true;
+  Check(BuildRows(s, v, view)[jump].value == "ON", "shortcut reflects cheats page");
+  Click(s, v, view, kLabelX, y, now, actions);
+  Check(actions.cheat == 2 && !actions.cheatOn, "moon jump shortcut disabled");
+  view.cheats[2] = {2u, "Moon jump", false, "ORIGINAL EXPERIENCE"};
   // NEXT turns to CHEATS. The switches need no game, the lists do.
   Click(s, v, view, kNextX, kPageY, now, actions);
   Check(Page(s, view) == 1 && ItemCount(s, view) == 5 && DebugHeadline(view, DebugPageAt(view, 1)) == "CHEATS",
