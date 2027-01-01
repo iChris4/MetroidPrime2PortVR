@@ -461,8 +461,43 @@ void CPlayer::UpdateOrbitInput(const CFinalInput& input, float dt, CStateManager
       mControlMapper.GetDigitalInput(CControlMapper::kC_OrbitFar, input) ||
       mControlMapper.GetDigitalInput(CControlMapper::kC_OrbitObject, input)) {
     switch (mOrbitState) {
-    case kOS_NoOrbit:
+    case kOS_NoOrbit: {
+#if defined(TARGET_PC) && defined(__ANDROID__) && !defined(MP_ENABLE_OPENXR)
+      // A phone's scan readback can arrive after the lock press. Keep accepting
+      // a valid pick while held, but only search geometry on the initial press.
+      const bool pressed = mControlMapper.GetPressInput(CControlMapper::kC_OrbitObject, input);
+      const bool scanning = !mgr.IsMultiplayer() &&
+          mPlayerState->GetCurrentVisor() == CPlayerState::kPV_Scan &&
+          mPlayerState->GetVisorTransitionFactor() > 0.5f &&
+          mControlMapper.GetDigitalInput(CControlMapper::kC_OrbitObject, input);
+      if (scanning && pressed && mOrbitNextTargetId == kInvalidUniqueId && mTargeting.get() &&
+          !CheckOrbitDisableSourceList(mgr)) {
+        const auto& pick = PortScanTarget::GetPick();
+        const auto* camera = mCameraManager->GetFirstPersonCamera();
+        const CVector3f eye = GetEyePosition();
+        float best = 1.e30f;
+        // Only consider IDs from the visor's palette, including linked scan points.
+        for (int palette = 2; palette < 62; ++palette) {
+          const TUniqueId id = mTargeting->GetScanTargetId(mgr, palette);
+          if (id == kInvalidUniqueId || ValidateOrbitTargetId(id, mgr) != kOVR_OK) continue;
+          const CActor* actor = TCastToConstPtr< CActor >(mgr.GetObjectById(id));
+          if (!actor || !actor->GetMaterialList().HasMaterial(kMT_Scannable)) continue;
+          const CVector3f point = actor->GetOrbitPosition(mgr);
+          const CVector3f delta = point - eye;
+          if (delta.Magnitude() > GetOrbitMaxLockDistance(mgr) ||
+              CVector3f::Dot(delta, camera->GetTransform().GetForward()) <= 0.f) continue;
+          const CVector3f screen = camera->ConvertToScreenSpace(point);
+          const float score = PortScanTarget::PhonePickDistance(pick, screen.GetX(), screen.GetY());
+          if (score >= 0.f && score < best && mgr.RayCollideWorld(eye, point, kPlayerLineOfSightFilter, actor)) {
+            mOrbitNextTargetId = id;
+            best = score;
+          }
+        }
+      }
+      if (pressed || (scanning && mOrbitNextTargetId != kInvalidUniqueId)) {
+#else
       if (mControlMapper.GetPressInput(CControlMapper::kC_OrbitObject, input)) {
+#endif
         SetOrbitTargetId(GetOrbitNextTargetId(), mgr);
         if (mOrbitTargetId != kInvalidUniqueId) {
           if (ValidateAimTargetId(GetOrbitTargetId(), mgr)) {
@@ -480,6 +515,7 @@ void CPlayer::UpdateOrbitInput(const CFinalInput& input, float dt, CStateManager
         }
       }
       break;
+    }
     case kOS_Grapple:
       if (mOrbitTargetId == kInvalidUniqueId) {
         BreakGrapple(kOR_StopOrbit, mgr);

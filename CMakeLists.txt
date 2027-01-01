@@ -1233,6 +1233,7 @@ if(AURORA_SDL3_TARGET)
         SOURCES tests/port_cannon_repair.cpp platform/port_cannon_repair.cpp
         INCLUDES platform/include)
     # The boot's wait for a cold startup compile (platform/include/port_shader_hold.h).
+    mp_port_test(port_phone_scan_tests SOURCES tests/port_phone_scan.cpp INCLUDES include)
     mp_port_test(port_shader_hold_tests SOURCES tests/port_shader_hold.cpp INCLUDES platform/include)
     mp_port_test(port_shaders_ready_tests SOURCES tests/port_shaders_ready.cpp INCLUDES platform/include)
     mp_port_test(port_boss_fight_tests SOURCES tests/port_boss_fight.cpp INCLUDES platform/include)

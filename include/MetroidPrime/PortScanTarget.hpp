@@ -51,6 +51,20 @@ struct Pick {
   bool vrHeadLocked = false;
 #endif
 };
+// Projected actor centres use Y up, while the captured region uses Y down.
+// A negative result excludes targets outside the actual window or Trilogy lens.
+inline float PhonePickDistance(const Pick& p, float x, float y) {
+  if (p.viewportWidth <= 0 || p.viewportHeight <= 0 || p.regionWidth <= 0 || p.regionHeight <= 0 ||
+      !(x >= -1.f && x <= 1.f && y >= -1.f && y <= 1.f)) return -1.f;
+  const float u = x * 0.5f * p.viewportWidth - p.regionLeft;
+  const float v = -y * 0.5f * p.viewportHeight - p.regionTop;
+  if (u < 0.f || u >= p.regionWidth || v < 0.f || v >= p.regionHeight) return -1.f;
+  const float dx = u - p.centreX;
+  const float dy = v - p.centreY;
+  const float d = dx * dx + dy * dy;
+  return p.radius > 0.f && d > p.radius * p.radius ? -1.f : d;
+}
+
 // Called right after Request, with the geometry of the request just made.
 void SetPick(const Pick& pick);
 const Pick& GetPick();
